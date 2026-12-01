@@ -3,7 +3,7 @@
 /* ---- canvas zoom ---- */
 function setZoom(z, cx, cy) {
   const cv = $("#cv"),
-    old = Z;
+    old = zoom;
   z = Math.max(0.3, Math.min(2.5, Math.round(z * 100) / 100));
   if (z == old) return;
   const r = cv.getBoundingClientRect(),
@@ -11,35 +11,35 @@ function setZoom(z, cx, cy) {
     py = cy ?? r.height / 2,
     wx = (cv.scrollLeft + px) / old,
     wy = (cv.scrollTop + py) / old;
-  Z = z;
+  zoom = z;
   draw();
-  cv.style.backgroundSize = `${20 * Z}px ${20 * Z}px`;
-  cv.scrollLeft = wx * Z - px;
-  cv.scrollTop = wy * Z - py;
-  $("#zr").textContent = Math.round(Z * 100) + "%";
+  cv.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
+  cv.scrollLeft = wx * zoom - px;
+  cv.scrollTop = wy * zoom - py;
+  $("#zr").textContent = Math.round(zoom * 100) + "%";
 }
-$("#zi").onclick = () => setZoom(Z * 1.2);
-$("#zo").onclick = () => setZoom(Z / 1.2);
+$("#zi").onclick = () => setZoom(zoom * 1.2);
+$("#zo").onclick = () => setZoom(zoom / 1.2);
 $("#zr").onclick = () => setZoom(1);
 $("#zf").onclick = () => {
   const cv = $("#cv");
-  if (!S.n.length) return setZoom(1);
-  const x0 = Math.min(...S.n.map((n) => n.x)) - 20,
-    y0 = Math.min(...S.n.map((n) => n.y)) - 40,
-    x1 = Math.max(...S.n.map((n) => n.x + W)) + 20,
-    y1 = Math.max(...S.n.map((n) => n.y + hh(n))) + 30;
+  if (!flow.n.length) return setZoom(1);
+  const x0 = Math.min(...flow.n.map((n) => n.x)) - 20,
+    y0 = Math.min(...flow.n.map((n) => n.y)) - 40,
+    x1 = Math.max(...flow.n.map((n) => n.x + blockWidth)) + 20,
+    y1 = Math.max(...flow.n.map((n) => n.y + blockHeight(n))) + 30;
   const z = Math.max(
     0.3,
     Math.min(1.5, Math.min(cv.clientWidth / (x1 - x0), cv.clientHeight / (y1 - y0))),
   );
-  if (Math.abs(z - Z) > 0.001) {
-    Z = Math.round(z * 100) / 100;
+  if (Math.abs(z - zoom) > 0.001) {
+    zoom = Math.round(z * 100) / 100;
     draw();
-    cv.style.backgroundSize = `${20 * Z}px ${20 * Z}px`;
-    $("#zr").textContent = Math.round(Z * 100) + "%";
+    cv.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
+    $("#zr").textContent = Math.round(zoom * 100) + "%";
   }
-  cv.scrollLeft = x0 * Z;
-  cv.scrollTop = y0 * Z;
+  cv.scrollLeft = x0 * zoom;
+  cv.scrollTop = y0 * zoom;
 };
 $("#cv").addEventListener(
   "wheel",
@@ -47,14 +47,14 @@ $("#cv").addEventListener(
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     const r = $("#cv").getBoundingClientRect();
-    setZoom(Z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - r.left, e.clientY - r.top);
+    setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - r.left, e.clientY - r.top);
   },
   { passive: false },
 );
 
 /* ---- undo / redo ---- */
-const HIST = { k: { u: [], r: [], cur: null }, g: { u: [], r: [], cur: null } };
-let histT = null;
+const HISTORY = { k: { u: [], r: [], cur: null }, g: { u: [], r: [], cur: null } };
+let historyTimer = null;
 let dirty = false;
 addEventListener("beforeunload", (e) => {
   if (dirty) {
@@ -68,22 +68,25 @@ try {
     .forEach((k) => localStorage.removeItem(k));
 } catch (e) {}
 
-const histH = () => HIST[GC ? "g" : "k"],
+const currentHistory = () => HISTORY[isGcse ? "g" : "k"],
   snapKey = () =>
     JSON.stringify(
-      GC ? { n: S.n, e: S.e, c: $("#code").value } : { n: S.n, e: S.e, v: S.vars, mm: S.mm },
+      isGcse
+        ? { n: flow.n, e: flow.e, c: $("#code").value }
+        : { n: flow.n, e: flow.e, v: flow.vars, mm: flow.mm },
     );
 function histSched() {
-  clearTimeout(histT);
-  histT = setTimeout(histNow, 450);
+  clearTimeout(historyTimer);
+  historyTimer = setTimeout(histNow, 450);
 }
 function histNow() {
-  if (!S) return;
-  if (drag || box || ld || sdrag || di != null) return histSched();
-  const H = histH(),
+  if (!flow) return;
+  if (blockDrag || selectBox || lampDragging || sensorDrag || dragInputIndex != null)
+    return histSched();
+  const H = currentHistory(),
     k = snapKey();
-  if (k !== chkK && !$("#chk").hidden) {
-    chkK = k;
+  if (k !== checkKey && !$("#chk").hidden) {
+    checkKey = k;
     showCheck();
   }
   if (H.cur === null) {
@@ -100,68 +103,68 @@ function histNow() {
   dirty = true;
 }
 function histReset() {
-  const H = histH();
+  const H = currentHistory();
   H.u = [];
   H.r = [];
   H.cur = null;
   histNow();
 }
 function histBtns() {
-  const H = histH();
+  const H = currentHistory();
   $("#undo").disabled = !H.u.length;
   $("#redo").disabled = !H.r.length;
 }
 function histApply(k) {
   const o = JSON.parse(k);
   halt();
-  gStop();
-  S.n = o.n;
-  S.e = o.e;
-  if (GC) {
+  gcseStop();
+  flow.n = o.n;
+  flow.e = o.e;
+  if (isGcse) {
     $("#code").value = o.c;
-    edSync();
+    editorSync();
   } else {
-    S.vars = o.v;
-    const ch = JSON.stringify(S.mm) !== JSON.stringify(o.mm);
-    S.mm = o.mm;
+    flow.vars = o.v;
+    const ch = JSON.stringify(flow.mm) !== JSON.stringify(o.mm);
+    flow.mm = o.mm;
     if (ch) mimicSetup();
     varsUI();
   }
-  rc.k = "";
-  sel = null;
-  ms = new Set();
-  pend = null;
+  routeCache.k = "";
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
   draw();
-  insp();
-  clearTimeout(histT);
-  histH().cur = snapKey();
+  showInspector();
+  clearTimeout(historyTimer);
+  currentHistory().cur = snapKey();
   histBtns();
 }
 function undo() {
-  clearTimeout(histT);
+  clearTimeout(historyTimer);
   histNow();
-  const H = histH();
+  const H = currentHistory();
   if (!H.u.length) {
-    st("Nothing to undo.");
+    setStatus("Nothing to undo.");
     return;
   }
   H.r.push(H.cur);
   H.cur = H.u.pop();
   histApply(H.cur);
-  st("Undone.");
+  setStatus("Undone.");
 }
 function redo() {
-  clearTimeout(histT);
+  clearTimeout(historyTimer);
   histNow();
-  const H = histH();
+  const H = currentHistory();
   if (!H.r.length) {
-    st("Nothing to redo.");
+    setStatus("Nothing to redo.");
     return;
   }
   H.u.push(H.cur);
   H.cur = H.r.pop();
   histApply(H.cur);
-  st("Redone.");
+  setStatus("Redone.");
 }
 $("#undo").onclick = undo;
 $("#redo").onclick = redo;

@@ -1,28 +1,28 @@
 /* FlowByte: GCSE: trace table, console, running and stepping, block text and syntax highlighting. */
 
 /* ---- trace + console ---- */
-let TR = { cols: [], rows: [] };
-function trAdd(c, v) {
-  if (c != "OUTPUT" && !TR.cols.includes(c)) TR.cols.push(c);
-  const ln = grun ? grun.ln : 0;
-  let l = TR.rows[TR.rows.length - 1];
-  if (!l || c in l.cells) TR.rows.push((l = { ln, cells: {} }));
+let traceTable = { cols: [], rows: [] };
+function traceAdd(c, v) {
+  if (c != "OUTPUT" && !traceTable.cols.includes(c)) traceTable.cols.push(c);
+  const ln = gcseRun ? gcseRun.ln : 0;
+  let l = traceTable.rows[traceTable.rows.length - 1];
+  if (!l || c in l.cells) traceTable.rows.push((l = { ln, cells: {} }));
   l.cells[c] = v;
-  if (TR.rows.length > 3000) TR.rows.shift();
+  if (traceTable.rows.length > 3000) traceTable.rows.shift();
 }
-function trRender() {
+function traceRender() {
   const el = $("#trace");
-  if (!TR.rows.length) {
+  if (!traceTable.rows.length) {
     el.innerHTML = `<p class="mut" style="padding:8px 10px;margin:0">Run the program to fill in the trace table.</p>`;
     return;
   }
-  const showLn = ENV && ENV.mode == "code",
-    cols = [...TR.cols, "OUTPUT"],
-    rows = TR.rows.slice(-300);
-  el.innerHTML = `<table><thead><tr>${showLn ? "<th>Line</th>" : ""}${cols.map((c) => `<th>${esc(c == "OUTPUT" ? "Output" : c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${showLn ? `<td>${r.ln || ""}</td>` : ""}${cols.map((c) => `<td>${c in r.cells ? esc(r.cells[c]) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const showLn = pyEnv && pyEnv.mode == "code",
+    cols = [...traceTable.cols, "OUTPUT"],
+    rows = traceTable.rows.slice(-300);
+  el.innerHTML = `<table><thead><tr>${showLn ? "<th>Line</th>" : ""}${cols.map((c) => `<th>${escapeHtml(c == "OUTPUT" ? "Output" : c)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${showLn ? `<td>${r.ln || ""}</td>` : ""}${cols.map((c) => `<td>${c in r.cells ? escapeHtml(r.cells[c]) : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   el.scrollTop = el.scrollHeight;
 }
-function conAdd(t, cls) {
+function consoleAdd(t, cls) {
   const c = $("#con"),
     s = document.createElement("span");
   if (cls) s.className = cls;
@@ -30,42 +30,42 @@ function conAdd(t, cls) {
   c.append(s);
   c.scrollTop = c.scrollHeight;
 }
-const conNL = () => {
+const consoleNewline = () => {
   const t = $("#con").textContent;
-  if (t && !t.endsWith("\n")) conAdd("\n");
+  if (t && !t.endsWith("\n")) consoleAdd("\n");
 };
-function conAsk(pr) {
-  if (pr) conAdd(pr);
+function consoleAsk(pr) {
+  if (pr) consoleAdd(pr);
   const f = $("#cform");
   f.hidden = false;
   $("#cin").value = "";
   $("#cin").focus();
 }
-function gEnv(charts, mode) {
-  ENV = {
+function makePyEnv(charts, mode) {
+  pyEnv = {
     charts,
     mode,
     G: { __name__: "__main__" },
     depth: 0,
     where: null,
     out: (t) => {
-      conAdd(t);
-      trAdd("OUTPUT", t.replace(/\n$/, ""));
+      consoleAdd(t);
+      traceAdd("OUTPUT", t.replace(/\n$/, ""));
     },
     set: (F, k, v) =>
-      trAdd(F.fn ? `${k} (${F.fn})` : k, v === "" ? '""' : typeof v == "string" ? v : pstr(v)),
+      traceAdd(F.fn ? `${k} (${F.fn})` : k, v === "" ? '""' : typeof v == "string" ? v : pyStr(v)),
   };
   if (mode == "code")
     for (const st of charts._imp || []) {
       if (st.from) {
-        for (const [a, al] of st.star ? MODS[st.from].map((a) => [a, a]) : st.names)
-          ENV.G[al] = modAttr(st.from, a);
-      } else for (const [m, al] of st.mods) ENV.G[al] = new PyMod(m);
+        for (const [a, al] of st.star ? MODULES[st.from].map((a) => [a, a]) : st.names)
+          pyEnv.G[al] = modAttr(st.from, a);
+      } else for (const [m, al] of st.mods) pyEnv.G[al] = new PyMod(m);
     }
 }
 
 /* ---- running ---- */
-function hlLine(ln, err) {
+function highlightLine(ln, err) {
   const h = $("#hl");
   if (!ln) {
     h.hidden = true;
@@ -79,40 +79,40 @@ function hlLine(ln, err) {
   if (y < ed.scrollTop + 10 || y > ed.scrollTop + ed.clientHeight - 40)
     ed.scrollTop = Math.max(0, y - 60);
 }
-function gStop(msg) {
-  if (grun) clearTimeout(grun.timer);
-  grun = null;
+function gcseStop(msg) {
+  if (gcseRun) clearTimeout(gcseRun.timer);
+  gcseRun = null;
   $("#cform").hidden = true;
-  hlLine(0);
-  if (GC) {
+  highlightLine(0);
+  if (isGcse) {
     draw();
-    if (msg) st(msg);
+    if (msg) setStatus(msg);
   }
 }
 const codeSrc = () => $("#code").value.replace(/\r\n?/g, "\n");
-function gStart(mode, stepping) {
-  gStop();
+function gcseStart(mode, stepping) {
+  gcseStop();
   $("#con").textContent = "";
-  TR = { cols: [], rows: [] };
+  traceTable = { cols: [], rows: [] };
   let charts;
   try {
     if (mode == "code") {
       const src = codeSrc(),
-        P = pyParse(src);
-      charts = genCharts(P, src).charts;
+        P = parsePython(src);
+      charts = codeToCharts(P, src).charts;
     } else charts = allCharts();
   } catch (e) {
-    ENV = { mode };
-    gErr(e, mode);
-    trRender();
+    pyEnv = { mode };
+    gcseError(e, mode);
+    traceRender();
     return false;
   }
   if (!charts.Main) {
-    conAdd("The main program needs a Start block.\n", "ce");
+    consoleAdd("The main program needs a Start block.\n", "ce");
     return false;
   }
-  gEnv(charts, mode);
-  grun = {
+  makePyEnv(charts, mode);
+  gcseRun = {
     mode,
     it: runChart("Main", []),
     ch: "Main",
@@ -126,64 +126,64 @@ function gStart(mode, stepping) {
     err: false,
     single: !!stepping,
   };
-  trRender();
-  st(mode == "code" ? "Running the code…" : "Running the flowchart…");
-  if (!stepping) gPump(false);
+  traceRender();
+  setStatus(mode == "code" ? "Running the code…" : "Running the flowchart…");
+  if (!stepping) gcsePump(false);
   return true;
 }
-function gStep(mode) {
-  if (!grun || grun.fin || grun.mode != mode) {
-    if (!gStart(mode, true)) return;
+function gcseStep(mode) {
+  if (!gcseRun || gcseRun.fin || gcseRun.mode != mode) {
+    if (!gcseStart(mode, true)) return;
   }
-  if (!grun.wait) gPump(true);
+  if (!gcseRun.wait) gcsePump(true);
 }
-function gPump(single) {
-  if (!grun || grun.wait || grun.fin) return;
-  grun.single = single;
-  clearTimeout(grun.timer);
+function gcsePump(single) {
+  if (!gcseRun || gcseRun.wait || gcseRun.fin) return;
+  gcseRun.single = single;
+  clearTimeout(gcseRun.timer);
   let n = 0;
   try {
     for (;;) {
-      const r = grun.it.next(grun.pend);
-      grun.pend = undefined;
+      const r = gcseRun.it.next(gcseRun.pend);
+      gcseRun.pend = undefined;
       if (r.done) {
-        gDone();
+        gcseDone();
         return;
       }
       const v = r.value;
       if (v.input !== undefined) {
-        grun.wait = true;
-        gShow();
-        conAsk(v.input);
+        gcseRun.wait = true;
+        gcseShow();
+        consoleAsk(v.input);
         return;
       }
-      grun.ch = v.ch;
-      grun.cur = v.id;
-      grun.ln = v.ln || 0;
-      if (++grun.steps > 300000)
-        throw new PyErr(
+      gcseRun.ch = v.ch;
+      gcseRun.cur = v.id;
+      gcseRun.ln = v.ln || 0;
+      if (++gcseRun.steps > 300000)
+        throw new PyError(
           "Stopped",
           "the program ran for a very long time - is there a loop that never ends?",
         );
       n++;
       const fast = spd() >= 4;
       if (single || !fast || n >= 400) {
-        gShow();
+        gcseShow();
         if (!single)
-          grun.timer = setTimeout(() => gPump(false), fast ? 0 : Math.round(650 / spd()));
+          gcseRun.timer = setTimeout(() => gcsePump(false), fast ? 0 : Math.round(650 / spd()));
         return;
       }
     }
   } catch (e) {
-    gErr(e, grun.mode);
+    gcseError(e, gcseRun.mode);
   }
 }
-function gShow() {
-  if (!grun) return;
+function gcseShow() {
+  if (!gcseRun) return;
   draw();
-  hlLine(grun.mode == "code" ? grun.ln : 0);
-  trRender();
-  if (grun.mode == "chart") {
+  highlightLine(gcseRun.mode == "code" ? gcseRun.ln : 0);
+  traceRender();
+  if (gcseRun.mode == "chart") {
     const el = document.querySelector("#svg .nd.cur"),
       cv = $("#cv");
     if (el) {
@@ -196,39 +196,39 @@ function gShow() {
     }
   }
 }
-function gDone() {
-  grun.fin = true;
-  clearTimeout(grun.timer);
-  conNL();
-  conAdd("Program finished.\n", "cn");
-  hlLine(0);
+function gcseDone() {
+  gcseRun.fin = true;
+  clearTimeout(gcseRun.timer);
+  consoleNewline();
+  consoleAdd("Program finished.\n", "cn");
+  highlightLine(0);
   draw();
-  trRender();
-  st("Finished.");
+  traceRender();
+  setStatus("Finished.");
 }
-const ERRN = { NotSupported: "Not supported yet", FlowchartError: "Flowchart problem" };
-function gErr(e, mode) {
-  if (grun) {
-    grun.fin = true;
-    grun.err = true;
-    clearTimeout(grun.timer);
+const ERROR_NAMES = { NotSupported: "Not supported yet", FlowchartError: "Flowchart problem" };
+function gcseError(e, mode) {
+  if (gcseRun) {
+    gcseRun.fin = true;
+    gcseRun.err = true;
+    clearTimeout(gcseRun.timer);
   }
   $("#cform").hidden = true;
-  const t = e instanceof PyErr ? e.t : "Error";
+  const t = e instanceof PyError ? e.t : "Error";
   let where = "";
-  if (mode == "chart" && ENV && ENV.where) {
-    where = ` (in the block “${gLines(ENV.where.n).join(" ")}”${ENV.where.ch != "Main" ? " of " + ENV.where.ch : ""})`;
+  if (mode == "chart" && pyEnv && pyEnv.where) {
+    where = ` (in the block “${gcseBlockLines(pyEnv.where.n).join(" ")}”${pyEnv.where.ch != "Main" ? " of " + pyEnv.where.ch : ""})`;
   }
   const pe =
-    e instanceof PyErr && ["SyntaxError", "IndentationError", "NotSupported"].includes(e.t);
-  const ln = mode == "code" ? (pe ? e.ln : (grun && grun.ln) || e.ln) : 0;
+    e instanceof PyError && ["SyntaxError", "IndentationError", "NotSupported"].includes(e.t);
+  const ln = mode == "code" ? (pe ? e.ln : (gcseRun && gcseRun.ln) || e.ln) : 0;
   if (mode == "code" && ln) where = ` on line ${ln}`;
-  conNL();
-  conAdd(`${ERRN[t] || t}${where}: ${e.message}\n`, "ce");
-  hlLine(ln, true);
-  if (GC) draw();
-  trRender();
-  st(t == "Stopped" ? "Stopped." : "There's a problem - see the console.");
+  consoleNewline();
+  consoleAdd(`${ERROR_NAMES[t] || t}${where}: ${e.message}\n`, "ce");
+  highlightLine(ln, true);
+  if (isGcse) draw();
+  traceRender();
+  setStatus(t == "Stopped" ? "Stopped." : "There's a problem - see the console.");
 }
 
 /* ---- block text ---- */
@@ -254,7 +254,7 @@ function wrapOne(t, max) {
   if (line || !out.length) out.push(line);
   return out;
 }
-function wrapL(arr, max, maxL) {
+function wrapLines(arr, max, maxL) {
   let r = arr.flatMap((l) => wrapOne(l, max));
   if (r.length > maxL) {
     r = r.slice(0, maxL);
@@ -262,17 +262,17 @@ function wrapL(arr, max, maxL) {
   }
   return r;
 }
-function gLines(n) {
+function gcseBlockLines(n) {
   const t = (n.tx || "").trim();
-  if (n.t == "gT") return wrapL([t || (n.e ? "End" : "Start")], 22, 3);
-  if (n.t == "gD") return wrapL([(t.replace(/\?\s*$/, "") || "…") + "?"], 15, 4);
+  if (n.t == "gT") return wrapLines([t || (n.e ? "End" : "Start")], 22, 3);
+  if (n.t == "gD") return wrapLines([(t.replace(/\?\s*$/, "") || "…") + "?"], 15, 4);
   const ls = t
     .split("\n")
     .map((x) => x.trim())
     .filter(Boolean);
-  return wrapL(ls.length ? ls : ["…"], 22, 8);
+  return wrapLines(ls.length ? ls : ["…"], 22, 8);
 }
-function gAdd(k) {
+function gcseAddBlock(k) {
   const t = { term: "gT", out: "gIO", dec: "gD", wait: "gP", sub: "gS", file: "gF" }[k],
     cv = $("#cv"),
     hasStart = chartList().some((c) => c.name == "Main");
@@ -290,17 +290,17 @@ function gAdd(k) {
       id,
       t,
       tx,
-      x: Math.round((cv.scrollLeft + 20 + (S.n.length % 5) * 20) / 10) * 10,
-      y: Math.round((cv.scrollTop + 40 + (S.n.length % 5) * 20) / 10) * 10,
+      x: Math.round((cv.scrollLeft + 20 + (flow.n.length % 5) * 20) / 10) * 10,
+      y: Math.round((cv.scrollTop + 40 + (flow.n.length % 5) * 20) / 10) * 10,
     };
   if (t == "gT" && hasStart) n.e = 1;
-  S.n.push(n);
-  sel = id;
-  ms = new Set([id]);
+  flow.n.push(n);
+  selectedId = id;
+  selectedIds = new Set([id]);
   draw();
-  insp();
+  showInspector();
 }
-function gInsp(n, el) {
+function gcseInspector(n, el) {
   const ph = {
       gP: "e.g. total = total + x",
       gIO: 'e.g. print("Hi") or name = input("Name? ")',
@@ -311,13 +311,13 @@ function gInsp(n, el) {
     }[n.t],
     ta = n.t == "gP" || n.t == "gIO" || n.t == "gS" || n.t == "gF";
   el.innerHTML =
-    `<span class="mut">${KN[n.t]}</span>` +
+    `<span class="mut">${BLOCK_KIND_NAMES[n.t]}</span>` +
     (n.t == "gT"
       ? `<select id="gte" aria-label="Start or End"><option value="0"${n.e ? "" : " selected"}>Start</option><option value="1"${n.e ? " selected" : ""}>End</option></select>`
       : "") +
     (ta
-      ? `<textarea id="gtx" rows="${Math.min(6, Math.max(1, (n.tx || "").split("\n").length))}" spellcheck="false" placeholder="${esc(ph)}" aria-label="Block text">${esc(n.tx || "")}</textarea>`
-      : `<input type="text" id="gtx" value="${esc(n.tx || "")}" placeholder="${esc(ph)}" spellcheck="false" aria-label="Block text" class="gtxi">${n.t == "gD" ? "?" : ""}`) +
+      ? `<textarea id="gtx" rows="${Math.min(6, Math.max(1, (n.tx || "").split("\n").length))}" spellcheck="false" placeholder="${escapeHtml(ph)}" aria-label="Block text">${escapeHtml(n.tx || "")}</textarea>`
+      : `<input type="text" id="gtx" value="${escapeHtml(n.tx || "")}" placeholder="${escapeHtml(ph)}" spellcheck="false" aria-label="Block text" class="gtxi">${n.t == "gD" ? "?" : ""}`) +
     (n.t == "gD"
       ? `<span class="nl"></span><span class="mut">Yes arrow leaves from the</span> <select id="ifl" aria-label="Side the Yes arrow leaves from"><option value="0"${n.fl ? "" : " selected"}>bottom</option><option value="1"${n.fl ? " selected" : ""}>right</option></select>`
       : "") +
@@ -335,9 +335,9 @@ function gInsp(n, el) {
       else delete n.e;
       if (n.e && /^start$/i.test(n.tx || "")) n.tx = "End";
       if (!n.e && /^end$/i.test(n.tx || "")) n.tx = "Start";
-      if (n.e) S.e = S.e.filter((x) => x.f != n.id);
+      if (n.e) flow.e = flow.e.filter((x) => x.f != n.id);
       draw();
-      gInsp(n, el);
+      gcseInspector(n, el);
     };
   const f = $("#ifl");
   if (f)
@@ -349,10 +349,10 @@ function gInsp(n, el) {
 }
 
 /* ---- syntax highlighting ---- */
-const HKW =
+const HL_KEYWORDS =
     /^(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/,
-  HCONST = /^(True|False|None)$/,
-  HBI = new Set([
+  HL_CONSTANTS = /^(True|False|None)$/,
+  HL_BUILTINS = new Set([
     "print",
     "input",
     "int",
@@ -382,30 +382,30 @@ const HKW =
     "isinstance",
     "divmod",
   ]);
-function pyHi(src) {
+function highlightPython(src) {
   const re =
     /(#[^\n]*)|((?:[rRbBfFuU]{1,2})?(?:"""[\s\S]*?(?:"""|$(?![\s\S]))|'''[\s\S]*?(?:'''|$(?![\s\S]))|"(?:\\.|[^"\\\n])*(?:"|$)|'(?:\\.|[^'\\\n])*(?:'|$)))|(\b\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?\b)|([A-Za-z_][\w]*)|([\s\S])/gm;
   let out = "",
     prev = "",
     m;
   while ((m = re.exec(src))) {
-    if (m[1]) out += `<span class="hc">${esc(m[1])}</span>`;
-    else if (m[2]) out += `<span class="hs">${esc(m[2])}</span>`;
-    else if (m[3]) out += `<span class="hn">${esc(m[3])}</span>`;
+    if (m[1]) out += `<span class="hc">${escapeHtml(m[1])}</span>`;
+    else if (m[2]) out += `<span class="hs">${escapeHtml(m[2])}</span>`;
+    else if (m[3]) out += `<span class="hn">${escapeHtml(m[3])}</span>`;
     else if (m[4]) {
       const w = m[4];
-      out += HKW.test(w)
+      out += HL_KEYWORDS.test(w)
         ? `<span class="hk">${w}</span>`
-        : HCONST.test(w)
+        : HL_CONSTANTS.test(w)
           ? `<span class="hb">${w}</span>`
           : prev == "def"
             ? `<span class="hf">${w}</span>`
-            : HBI.has(w) && /^\s*\(/.test(src.slice(re.lastIndex, re.lastIndex + 20))
+            : HL_BUILTINS.has(w) && /^\s*\(/.test(src.slice(re.lastIndex, re.lastIndex + 20))
               ? `<span class="hb">${w}</span>`
               : w;
       prev = w;
     } else {
-      out += esc(m[5]);
+      out += escapeHtml(m[5]);
       if (!/\s/.test(m[5])) prev = "";
     }
   }

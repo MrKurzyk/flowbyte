@@ -2,7 +2,7 @@
 
 /* ---- Check my flowchart ---- */
 /* ---- Check: a quick test run that presses every button, to find logic mistakes ---- */
-const SAFE = {
+const SAFETY_RULES = {
   cross: [
     [
       (s) => s.o.GreenMan && (s.o.GreenLight || s.o.AmberLight),
@@ -71,8 +71,8 @@ const SAFE = {
   light: [],
 };
 function testRunIssues(add, q, skip) {
-  if (GC || !S.mm || !S.n.some((n) => n.t != "start")) return;
-  const ins = S.mm.inps.filter((i) => !i.auto),
+  if (isGcse || !flow.mm || !flow.n.some((n) => n.t != "start")) return;
+  const ins = flow.mm.inps.filter((i) => !i.auto),
     ev_ = [];
   let t = 2;
   const pokes = [];
@@ -91,15 +91,15 @@ function testRunIssues(add, q, skip) {
     }
     t += 8;
   });
-  const dur = Math.max((D[S.m] && D[S.m].testDur) || 40, t + 24),
-    R = vrun(ev_, dur),
+  const dur = Math.max((MIMICS[flow.m] && MIMICS[flow.m].testDur) || 40, t + 24),
+    R = virtualRun(ev_, dur),
     TT = `a ${dur}-second test run`;
   if (R.err) {
     add("err", null, "In " + TT + ", your flowchart stopped: " + R.err);
     return;
   }
   const used = new Set();
-  S.n.forEach((n) => {
+  flow.n.forEach((n) => {
     if (n.t == "dec") {
       if (n.m == "k") used.add(n.cv);
       else if (n.m == "c") (String(n.q || "").match(/\w+/g) || []).forEach((w) => used.add(w));
@@ -113,7 +113,7 @@ function testRunIssues(add, q, skip) {
     const f = R.tr.findIndex((s) => s.o[k]);
     if (f < 0) return;
     if (R.tr.slice(f).every((s) => s.o[k]) && end - R.tr[f].t > 12) {
-      const nd = S.n.find((n) => n.t == "out" && (n.o || []).some((x) => x.a == k && !x.v));
+      const nd = flow.n.find((n) => n.t == "out" && (n.o || []).some((x) => x.a == k && !x.v));
       add(
         "warn",
         nd && nd.id,
@@ -122,7 +122,7 @@ function testRunIssues(add, q, skip) {
       );
     }
   });
-  (SAFE[S.m] || []).forEach(([f, m, lvl, minDur]) => {
+  (SAFETY_RULES[flow.m] || []).forEach(([f, m, lvl, minDur]) => {
     if (!m) return;
     let d = 0;
     for (let j = 0; j < R.tr.length - 1; j++) if (f(R.tr[j])) d += R.tr[j + 1].t - R.tr[j].t;
@@ -132,15 +132,15 @@ function testRunIssues(add, q, skip) {
   });
   const same = (a, b) => Object.keys({ ...a.o, ...b.o }).every((k) => !!a.o[k] == !!b.o[k]);
   ins.forEach((i) => {
-    if ((D[S.m].noCheck || []).includes(i.k)) return;
-    if (!used.has(i.k) && S.n.some((n) => n.t == "dec"))
+    if ((MIMICS[flow.m].noCheck || []).includes(i.k)) return;
+    if (!used.has(i.k) && flow.n.some((n) => n.t == "dec"))
       add(
         "tip",
         null,
         `Your flowchart never checks ${i.k}. If the mimic should react to “${i.l}”, add a Decision for it.`,
       );
   });
-  if (R.ended && S.mm.inps.length && !S.n.some((n) => n.t == "dec") && R.tr.length)
+  if (R.ended && flow.mm.inps.length && !flow.n.some((n) => n.t == "dec") && R.tr.length)
     add(
       "tip",
       null,
@@ -148,31 +148,33 @@ function testRunIssues(add, q, skip) {
     );
 }
 
-var chkBad = new Set(),
-  chkK = "";
+var checkBadIds = new Set(),
+  checkKey = "";
 function checkIssues() {
   const I = [],
     add = (l, id, m) => I.push({ l, id, m }),
     charts = chartList(),
     q = (n) =>
       "“" +
-      ((GC ? gLines(n).join(" ") : label(n)) || "this block").replace(/\s+/g, " ").slice(0, 40) +
+      ((isGcse ? gcseBlockLines(n).join(" ") : label(n)) || "this block")
+        .replace(/\s+/g, " ")
+        .slice(0, 40) +
       "”";
   const isEnd = (n) => n.t == "end" || (n.t == "gT" && n.e),
     isDec = (n) => n.t == "dec" || n.t == "gD",
-    has = (id, p) => S.e.some((e) => e.f == id && e.p == p && byId(e.t));
+    has = (id, p) => flow.e.some((e) => e.f == id && e.p == p && nodeById(e.t));
   if (!charts.some((c) => c.name == "Main"))
     add(
       "err",
       null,
-      GC
+      isGcse
         ? "There’s no Start block for the main program."
         : "Add a Start block so the flowchart knows where to begin.",
     );
   const reach = new Set();
-  charts.forEach((c) => compOf(c.st.id).forEach((n) => reach.add(n.id)));
-  S.n.forEach((n) => {
-    if (!reach.has(n.id) && !GC)
+  charts.forEach((c) => connectedBlocks(c.st.id).forEach((n) => reach.add(n.id)));
+  flow.n.forEach((n) => {
+    if (!reach.has(n.id) && !isGcse)
       add("warn", n.id, q(n) + " isn’t joined to a Start block, so it will never run.");
     if (isEnd(n)) return;
     if (isDec(n)) {
@@ -196,7 +198,7 @@ function checkIssues() {
         );
       else if (m == "c")
         try {
-          tok(n.q);
+          tokenizeExpr(n.q);
         } catch (e) {
           add("err", n.id, "The condition in " + q(n) + " can’t be read: " + e.message);
         }
@@ -205,13 +207,15 @@ function checkIssues() {
       add("warn", n.id, "This Output block doesn’t switch anything.");
     if (n.t == "sub" && !charts.some((c) => c.name == n.c))
       add("err", n.id, "There’s no subprogram called “" + (n.c || "?") + "”.");
-    if (GC && /^g(P|IO|D)$/.test(n.t) && !String(n.tx || "").trim())
+    if (isGcse && /^g(P|IO|D)$/.test(n.t) && !String(n.tx || "").trim())
       add("err", n.id, "This block is empty.");
   });
-  if (!GC) {
+  if (!isGcse) {
     /* loops that switch outputs but never wait */
-    const ids = S.n.map((n) => n.id),
-      adj = new Map(ids.map((i) => [i, S.e.filter((e) => e.f == i && byId(e.t)).map((e) => e.t)]));
+    const ids = flow.n.map((n) => n.id),
+      adj = new Map(
+        ids.map((i) => [i, flow.e.filter((e) => e.f == i && nodeById(e.t)).map((e) => e.t)]),
+      );
     let idx = 0;
     const ix = new Map(),
       low = new Map(),
@@ -247,7 +251,7 @@ function checkIssues() {
       });
     } catch (e) {}
     sccs.forEach((c) => {
-      const ns = c.map(byId);
+      const ns = c.map(nodeById);
       if (c.length < 2 && !adj.get(c[0]).includes(c[0])) return;
       if (ns.some((n) => n.t == "wait" || n.t == "sub" || n.t == "dec")) return;
       const so = ns.filter((n) => n.t == "out"),
@@ -273,7 +277,7 @@ function checkIssues() {
     });
     const onS = new Set(),
       offS = new Set();
-    S.n.forEach((n) => {
+    flow.n.forEach((n) => {
       if (n.t == "out") (n.o || []).forEach((x) => (x.v ? onS : offS).add(x.a));
     });
     [...onS]
@@ -281,7 +285,7 @@ function checkIssues() {
       .forEach((k) =>
         add(
           "tip",
-          (S.n.find((n) => n.t == "out" && n.o.some((x) => x.a == k && x.v)) || {}).id,
+          (flow.n.find((n) => n.t == "out" && n.o.some((x) => x.a == k && x.v)) || {}).id,
           "You switch " + k + " ON but never switch it OFF. Is that what you meant?",
         ),
       );
@@ -297,16 +301,16 @@ function checkIssues() {
 }
 /* GCSE: run the flowchart quietly (every input answered "5") and report a runtime error */
 function gTestRun(add) {
-  const sENV = ENV,
-    sTR = TR,
-    sG = grun,
+  const sENV = pyEnv,
+    sTR = traceTable,
+    sG = gcseRun,
     sF = FILES;
   FILES = JSON.parse(JSON.stringify(sF || {}));
-  TR = { cols: [], rows: [] };
+  traceTable = { cols: [], rows: [] };
   try {
-    gEnv(allCharts(), "chart");
-    ENV.out = () => {};
-    grun = { ln: 0 };
+    makePyEnv(allCharts(), "chart");
+    pyEnv.out = () => {};
+    gcseRun = { ln: 0 };
     const it = runChart("Main", []);
     let pend,
       steps = 0,
@@ -322,7 +326,7 @@ function gTestRun(add) {
           continue;
         }
         if (++steps > 100000) {
-          const w = ENV.where;
+          const w = pyEnv.where;
           add(
             "err",
             w && w.n.id,
@@ -334,9 +338,9 @@ function gTestRun(add) {
         }
       }
     } catch (e) {
-      const w = ENV.where,
-        t = e instanceof PyErr ? e.t : "Error",
-        nm = ERRN[t] || t;
+      const w = pyEnv.where,
+        t = e instanceof PyError ? e.t : "Error",
+        nm = ERROR_NAMES[t] || t;
       add(
         "err",
         w && w.n && w.n.id,
@@ -347,7 +351,7 @@ function gTestRun(add) {
           nm +
           (w && w.n
             ? " in the block “" +
-              gLines(w.n).join(" ").slice(0, 50) +
+              gcseBlockLines(w.n).join(" ").slice(0, 50) +
               "”" +
               (w.ch != "Main" ? " of " + w.ch : "")
             : "") +
@@ -356,25 +360,25 @@ function gTestRun(add) {
       );
     }
   } finally {
-    ENV = sENV;
-    TR = sTR;
-    grun = sG;
+    pyEnv = sENV;
+    traceTable = sTR;
+    gcseRun = sG;
     FILES = sF;
   }
 }
 function showCheck() {
-  $("#chksk").textContent = GC
+  $("#chksk").textContent = isGcse
     ? "Finds anything that would stop your flowchart running, then does a quick test run."
     : "Looks at your blocks, then does a quick test run that presses every button.";
   const I = checkIssues(),
     ic = { err: "⛔", warn: "⚠️", tip: "💡" };
-  chkBad = new Set(I.filter((i) => i.id && i.l != "tip").map((i) => i.id));
+  checkBadIds = new Set(I.filter((i) => i.id && i.l != "tip").map((i) => i.id));
   $("#chkl").innerHTML = I.length
     ? I.map(
         (i) =>
-          `<li class="${i.l}"${i.id ? ` data-id="${esc(i.id)}"` : ""}><i aria-hidden="true">${ic[i.l]}</i><span>${esc(i.m)}${i.id ? "<small>Show me</small>" : ""}</span></li>`,
+          `<li class="${i.l}"${i.id ? ` data-id="${escapeHtml(i.id)}"` : ""}><i aria-hidden="true">${ic[i.l]}</i><span>${escapeHtml(i.m)}${i.id ? "<small>Show me</small>" : ""}</span></li>`,
       ).join("")
-    : `<li class="ok"><i aria-hidden="true">✅</i><span>${GC ? "No errors found. Logic is up to you: run it and check the output." : "No problems found. Press Run to test it with the mimic."}</span></li>`;
+    : `<li class="ok"><i aria-hidden="true">✅</i><span>${isGcse ? "No errors found. Logic is up to you: run it and check the output." : "No problems found. Press Run to test it with the mimic."}</span></li>`;
   $("#chk").hidden = false;
   draw();
   $("#chkl")
@@ -382,21 +386,21 @@ function showCheck() {
     .forEach(
       (li) =>
         (li.onclick = () => {
-          const n = byId(li.dataset.id);
+          const n = nodeById(li.dataset.id);
           if (!n) return;
-          sel = n.id;
-          ms = new Set([n.id]);
+          selectedId = n.id;
+          selectedIds = new Set([n.id]);
           draw();
-          insp();
+          showInspector();
           const cv = $("#cv");
           cv.scrollTo({
-            left: Math.max(0, n.x * Z - 120),
-            top: Math.max(0, n.y * Z - 120),
+            left: Math.max(0, n.x * zoom - 120),
+            top: Math.max(0, n.y * zoom - 120),
             behavior: "smooth",
           });
         }),
     );
-  st(
+  setStatus(
     I.length
       ? I.filter((i) => i.l != "tip").length +
           " thing" +
@@ -408,7 +412,7 @@ function showCheck() {
 function hideCheck() {
   if ($("#chk").hidden) return;
   $("#chk").hidden = true;
-  chkBad = new Set();
+  checkBadIds = new Set();
   draw();
 }
 $("#chkb").onclick = () => ($("#chk").hidden ? showCheck() : hideCheck());

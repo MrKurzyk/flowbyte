@@ -6,20 +6,20 @@ const ghost = document.createElement("div");
 ghost.id = "ghost";
 ghost.setAttribute("aria-hidden", "true");
 document.body.append(ghost);
-const MK = {};
+const addShapeHandlers = {};
 document.querySelectorAll("[data-add]").forEach((b) => {
-  MK[b.dataset.add] = b.onclick;
+  addShapeHandlers[b.dataset.add] = b.onclick;
   b.onclick = (e) => {
     if (e && e.detail === 0) {
-      const n0 = S.n.length;
-      MK[b.dataset.add]();
-      if (S.n.length > n0) st("Added. Drag it where you want it.");
+      const n0 = flow.n.length;
+      addShapeHandlers[b.dataset.add]();
+      if (flow.n.length > n0) setStatus("Added. Drag it where you want it.");
     }
   };
 });
 function ghostSvg(k) {
-  const w = W,
-    h = k == "dec" ? 60 : H,
+  const w = blockWidth,
+    h = k == "dec" ? 60 : BLOCK_H,
     lbl = document.querySelector(`[data-add=${k}] span`).textContent;
   let sh;
   if (k == "term") sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${h / 2}"/>`;
@@ -29,7 +29,7 @@ function ghostSvg(k) {
   else if (k == "sub")
     sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="2"/><path d="M12 1V${h - 1}M${w - 12} 1V${h - 1}"/>`;
   else sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="3"/>`;
-  return `<svg width="${w * Z}" height="${h * Z}" viewBox="0 0 ${w} ${h}"><g fill="rgba(42,98,214,.18)" stroke="#2a62d6" stroke-width="2" stroke-dasharray="5 3">${sh}</g><text x="${w / 2}" y="${h / 2 + 4}" text-anchor="middle" style="font:600 12px system-ui,sans-serif;fill:#2a62d6">${esc(lbl)}</text></svg>`;
+  return `<svg width="${w * zoom}" height="${h * zoom}" viewBox="0 0 ${w} ${h}"><g fill="rgba(42,98,214,.18)" stroke="#2a62d6" stroke-width="2" stroke-dasharray="5 3">${sh}</g><text x="${w / 2}" y="${h / 2 + 4}" text-anchor="middle" style="font:600 12px system-ui,sans-serif;fill:#2a62d6">${escapeHtml(lbl)}</text></svg>`;
 }
 function ghostAt(x, y) {
   ghost.style.left = x + "px";
@@ -45,21 +45,21 @@ function stopPlacing(msg) {
   placing = null;
   ghost.style.display = "none";
   document.body.classList.remove("placing");
-  if (msg !== undefined) st(msg);
+  if (msg !== undefined) setStatus(msg);
 }
 function placeAt(k, cx, cy) {
-  const r = svg.getBoundingClientRect(),
-    px = (cx - r.left) / Z,
-    py = (cy - r.top) / Z,
-    n0 = S.n.length;
-  MK[k]();
-  if (S.n.length <= n0) return false;
-  const n = S.n[S.n.length - 1];
-  n.x = Math.max(0, Math.round((px - W / 2) / 10) * 10);
-  n.y = Math.max(0, Math.round((py - hh(n) / 2) / 10) * 10);
-  rc.k = "";
+  const r = canvasSvg.getBoundingClientRect(),
+    px = (cx - r.left) / zoom,
+    py = (cy - r.top) / zoom,
+    n0 = flow.n.length;
+  addShapeHandlers[k]();
+  if (flow.n.length <= n0) return false;
+  const n = flow.n[flow.n.length - 1];
+  n.x = Math.max(0, Math.round((px - blockWidth / 2) / 10) * 10);
+  n.y = Math.max(0, Math.round((py - blockHeight(n) / 2) / 10) * 10);
+  routeCache.k = "";
   draw();
-  insp();
+  showInspector();
   return true;
 }
 document.querySelectorAll("[data-add]").forEach((b) => {
@@ -94,9 +94,10 @@ addEventListener("pointerup", (e) => {
     const k = placing.k;
     stopPlacing();
     if (overCanvas(e.clientX, e.clientY)) {
-      if (placeAt(k, e.clientX, e.clientY) && !/^(Make|Add) /.test($("#st").textContent)) st("");
-    } else st("Drop it on the flowchart area to add it.");
-  } else st("Click on the flowchart where you want it. Press Esc to cancel.");
+      if (placeAt(k, e.clientX, e.clientY) && !/^(Make|Add) /.test($("#st").textContent))
+        setStatus("");
+    } else setStatus("Drop it on the flowchart area to add it.");
+  } else setStatus("Click on the flowchart where you want it. Press Esc to cancel.");
 });
 $("#cv").addEventListener(
   "pointerdown",
@@ -124,7 +125,7 @@ function advOpen(o) {
 $("#advt").onclick = () => advOpen($("#adv").hidden);
 
 /* ---- line jumps where arrows cross ---- */
-function hops(RT) {
+function lineJumps(RT) {
   const P = RT.map((d) =>
       d && d[0] == "M" && !d.includes("A")
         ? d

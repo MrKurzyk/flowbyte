@@ -1,19 +1,19 @@
 /* FlowByte: KS3 flowchart editor: drawing blocks and arrows, arrow routing, tidy up, variables, the block edit pop-up, selecting, dragging and joining. */
 
-const LAMP =
+const LAMP_RE =
   /<circle class="ls" data-o="(\w+)" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="(#\w+)"\/>/g;
-const IPOS = (s) => {
+const inputPositions = (s) => {
   const o = {};
   for (const m of s.matchAll(/data-i="(\w+)" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g))
     o[m[1]] = [+m[2], +m[3], +m[4]];
   return o;
 };
-function mmOf(k) {
-  const d = D[k];
+function mimicModel(k) {
+  const d = MIMICS[k];
   return {
     ver: 3,
     name: d.name,
-    lamps: [...d.svg.matchAll(LAMP)].map((m) => ({
+    lamps: [...d.svg.matchAll(LAMP_RE)].map((m) => ({
       o: m[1],
       x: +m[2],
       y: +m[3],
@@ -24,7 +24,7 @@ function mmOf(k) {
       sd: (d.lside || {})[m[1]] || "",
     })),
     inps: Object.entries(d.inp).map(([q, l], ix) => {
-      const p = IPOS(d.svg)[q];
+      const p = inputPositions(d.svg)[q];
       return {
         k: q,
         l,
@@ -40,19 +40,19 @@ function mmOf(k) {
     img: "",
   };
 }
-const bgOf = (k) => D[k].svg.replace(LAMP, "");
-const ICN = {
+const mimicBackground = (k) => MIMICS[k].svg.replace(LAMP_RE, "");
+const LAMP_ICONS = {
   stand: `<circle cy="-6.5" r="2.4"/><path d="M-2.8-3.6h5.6v6.4h-1.2v6.4h-1.4v-5h-.4v5h-1.4v-6.4h-1.2z"/>`,
   walk: `<circle cx="1" cy="-6.8" r="2.4"/><path d="M.6-3.4L-.4 2.6L-3 8.6M-.4 2.6L2.6 8.6M.4-2.6L-3.2.4M.4-2.6L3.8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   horn: `<path d="M-6-2.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M3.5-3a4 4 0 0 1 0 6M5.5-5.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
   gear: `<g class="gs"><circle r="5.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-dasharray="2.1 2"/><circle r="2.2"/></g>`,
 };
 function lampIcon(l, i) {
-  return `<g data-o="${l.o}" data-li="${i}" transform="translate(${l.x} ${l.y}) scale(${l.r / 9})"><rect x="-9" y="-11" width="18" height="22" rx="3" fill="#15181d"${cm && sl == i ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/><g class="ls" data-o="${l.o}" fill="currentColor" style="color:${l.c}">${ICN[l.ic]}</g></g>`;
+  return `<g data-o="${l.o}" data-li="${i}" transform="translate(${l.x} ${l.y}) scale(${l.r / 9})"><rect x="-9" y="-11" width="18" height="22" rx="3" fill="#15181d"${customiseMode && selectedLamp == i ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/><g class="ls" data-o="${l.o}" fill="currentColor" style="color:${l.c}">${LAMP_ICONS[l.ic]}</g></g>`;
 }
-const byId = (i) => S.n.find((n) => n.id == i),
-  M = () => {
-    const m = S.mm;
+const nodeById = (i) => flow.n.find((n) => n.id == i),
+  currentMimic = () => {
+    const m = flow.mm;
     return {
       name: m.name,
       out: [...new Set(m.lamps.map((l) => l.o))],
@@ -61,7 +61,7 @@ const byId = (i) => S.n.find((n) => n.id == i),
       latch: m.latch || {},
     };
   },
-  esc = (s) =>
+  escapeHtml = (s) =>
     String(s).replace(
       /[&<>"]/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
@@ -74,19 +74,19 @@ const label = (n) =>
       : n.t == "out"
         ? n.o.map((x) => x.a + " " + (x.v ? "ON" : "OFF")).join(", ")
         : n.t == "wait"
-          ? lines(n).join("; ")
+          ? blockLines(n).join("; ")
           : n.t == "sub"
             ? n.c
             : decText(n);
-const OPS = { "<": "<", ">": ">", "=": "=", "!=": "≠", "<=": "≤", ">=": "≥" },
-  kq = (n) => `${n.cv} ${n.co == "=" ? "==" : n.co || "<"} ${+n.cx || 0}`,
+const COMPARE_OPS = { "<": "<", ">": ">", "=": "=", "!=": "≠", "<=": "≤", ">=": "≥" },
+  compareExpr = (n) => `${n.cv} ${n.co == "=" ? "==" : n.co || "<"} ${+n.cx || 0}`,
   decText = (n) =>
     n.m == "k"
-      ? `Is ${n.cv} ${OPS[n.co] || n.co} ${+n.cx || 0}?`
+      ? `Is ${n.cv} ${COMPARE_OPS[n.co] || n.co} ${+n.cx || 0}?`
       : n.m == "c"
         ? `Is ${n.q || "…"}?`
         : `Is ${n.i} ${n.off ? "OFF" : "ON"}?`,
-  wrap2 = (t) => {
+  wrapTwoLines = (t) => {
     if (t.length <= 13) return [t];
     const md = t.length / 2;
     let i = -1,
@@ -98,20 +98,20 @@ const OPS = { "<": "<", ">": ">", "=": "=", "!=": "≠", "<=": "≤", ">=": "≥
       }
     return i < 0 ? [t] : [t.slice(0, i), t.slice(i + 1)];
   };
-const st = (m) => ($("#st").textContent = m);
-const hh = (n) =>
+const setStatus = (m) => ($("#st").textContent = m);
+const blockHeight = (n) =>
     n.t == "dec" || n.t == "gD"
-      ? Math.ceil(Math.max(60, 24 + 18 * lines(n).length) / 10) * 10
+      ? Math.ceil(Math.max(60, 24 + 18 * blockLines(n).length) / 10) * 10
       : n.t == "out" || n.t == "wait" || n.t == "gP" || n.t == "gIO" || n.t == "gS" || n.t == "gF"
-        ? Math.max(H, Math.ceil((18 + 14 * lines(n).length) / 10) * 10)
-        : H,
-  lines = (n) =>
+        ? Math.max(BLOCK_H, Math.ceil((18 + 14 * blockLines(n).length) / 10) * 10)
+        : BLOCK_H,
+  blockLines = (n) =>
     n.t && n.t[0] == "g"
-      ? gLines(n)
+      ? gcseBlockLines(n)
       : n.t == "out" || n.t == "wait"
-        ? wrapL(lines0(n), 17, 8)
-        : lines0(n),
-  lines0 = (n) =>
+        ? wrapLines(blockLinesRaw(n), 17, 8)
+        : blockLinesRaw(n),
+  blockLinesRaw = (n) =>
     n.t == "out"
       ? n.o.map((x) => x.a + " " + (x.v ? "ON" : "OFF"))
       : n.t == "wait"
@@ -120,22 +120,22 @@ const hh = (n) =>
             ...(n.s > 0 || !(n.calc || []).length ? ["Wait " + n.s + " s"] : []),
           ]
         : n.t == "dec"
-          ? wrap2(label(n))
+          ? wrapTwoLines(label(n))
           : [label(n)];
-function build(k, ex) {
-  const d = D[k],
+function buildExample(k, ex) {
+  const d = MIMICS[k],
     B = ex ? d : { n: ["s start @0,0"], e: [] };
   return {
     m: k,
     act: "Main",
     cs: {},
     vars: [],
-    mm: mmOf(k),
+    mm: mimicModel(k),
     n: B.n.map((s) => {
       const p = s.split(" "),
         [c, r] = p.pop().slice(1).split(",").map(Number),
         [id, t, a, b] = p,
-        o = { id, t, x: 60 + c * G, y: 40 + r * R };
+        o = { id, t, x: 60 + c * colSpacing, y: 40 + r * rowSpacing };
       if (t == "out") {
         o.o = [];
         for (let i = 2; i < p.length; i += 2) o.o.push({ a: p[i], v: p[i + 1] == "1" });
@@ -164,26 +164,28 @@ function build(k, ex) {
     }),
   };
 }
-const bez = (a, c, d, b) => `M${a}C${c} ${d} ${b}`;
-const rc = { k: "", v: [] };
-function routes() {
+const bezierPath = (a, c, d, b) => `M${a}C${c} ${d} ${b}`;
+const routeCache = { k: "", v: [] };
+function routeAllArrows() {
   const ck =
-    W +
+    blockWidth +
     "|" +
-    S.n.map((n) => n.id + "," + n.x + "," + n.y + "," + hh(n) + (n.fl ? "f" : "")).join(";") +
+    flow.n
+      .map((n) => n.id + "," + n.x + "," + n.y + "," + blockHeight(n) + (n.fl ? "f" : ""))
+      .join(";") +
     "|" +
-    S.e.map((e) => e.f + "." + e.p + ">" + e.t).join(";");
-  if (ck == rc.k) return rc.v;
+    flow.e.map((e) => e.f + "." + e.p + ">" + e.t).join(";");
+  if (ck == routeCache.k) return routeCache.v;
   const key = (x, y) => x * 4096 + y,
     blk = new Set(),
     near = new Set();
   let mx = 0,
     my = 0;
-  S.n.forEach((n) => {
-    const h = hh(n);
-    mx = Math.max(mx, n.x + W);
+  flow.n.forEach((n) => {
+    const h = blockHeight(n);
+    mx = Math.max(mx, n.x + blockWidth);
     my = Math.max(my, n.y + h);
-    for (let x = Math.floor((n.x - 5) / 10) + 1; x * 10 < n.x + W + 5; x++)
+    for (let x = Math.floor((n.x - 5) / 10) + 1; x * 10 < n.x + blockWidth + 5; x++)
       for (let y = Math.floor((n.y - 5) / 10) + 1; y * 10 < n.y + h + 5; y++) blk.add(key(x, y));
   });
   blk.forEach((k) => {
@@ -209,7 +211,7 @@ function routes() {
     uv = new Map(),
     uhN = new Set(),
     uvN = new Set(),
-    res = new Array(S.e.length).fill(""),
+    res = new Array(flow.e.length).fill(""),
     DX = [0, 1, 0, -1],
     DY = [-1, 0, 1, 0],
     hp = [];
@@ -243,40 +245,41 @@ function routes() {
       return top;
     };
   const score = (i) => {
-    const e = S.e[i],
-      f = byId(e.f),
-      t = byId(e.t);
+    const e = flow.e[i],
+      f = nodeById(e.f),
+      t = nodeById(e.t);
     if (!f || !t) return 1e9;
     const back = t.y <= f.y;
     return (
       (back ? 1e5 : 0) + (e.p == "next" ? 0 : 200) + Math.abs(t.x - f.x) + Math.abs(t.y - f.y) / 4
     );
   };
-  const order = S.e.map((e, i) => i).sort((a, b) => score(a) - score(b));
+  const order = flow.e.map((e, i) => i).sort((a, b) => score(a) - score(b));
   const inc = {},
-    gOff = new Array(S.e.length).fill(0);
-  S.e.forEach((e, i) => {
+    gOff = new Array(flow.e.length).fill(0);
+  flow.e.forEach((e, i) => {
     (inc[e.t] = inc[e.t] || []).push(i);
   });
   if (0)
     for (const tid in inc) {
       const L = inc[tid],
-        tn = byId(tid);
+        tn = nodeById(tid);
       if (L.length < 2 || !tn) continue;
       const kx = (i) => {
-        const e = S.e[i],
-          f = byId(e.f);
+        const e = flow.e[i],
+          f = nodeById(e.f);
         if (!f) return 0;
-        const px = e.p != "next" && (e.p == "no") != !!f.fl ? f.x + W : f.x + W / 2;
+        const px =
+          e.p != "next" && (e.p == "no") != !!f.fl ? f.x + blockWidth : f.x + blockWidth / 2;
         return tn.y <= f.y ? -1e6 + px : px;
       };
       L.sort((a, b) => kx(a) - kx(b));
-      const room = tn.t == "dec" || tn.t == "gD" ? W * 0.45 : W - 30,
+      const room = tn.t == "dec" || tn.t == "gD" ? blockWidth * 0.45 : blockWidth - 30,
         sp = Math.max(10, Math.min(20, Math.floor(room / (L.length - 1) / 10) * 10));
       L.forEach((ei, k) => (gOff[ei] = Math.round(((k - (L.length - 1) / 2) * sp) / 10) * 10));
       const st0 = L.find((i) => {
-        const e = S.e[i],
-          f = byId(e.f);
+        const e = flow.e[i],
+          f = nodeById(e.f);
         return f && f.y < tn.y && e.p == "next" && f.x == tn.x;
       });
       if (st0 !== undefined) {
@@ -290,22 +293,25 @@ function routes() {
     s.add(t);
   };
   for (const ei of order) {
-    const e = S.e[ei],
-      f = byId(e.f),
-      t = byId(e.t);
+    const e = flow.e[ei],
+      f = nodeById(e.f),
+      t = nodeById(e.t);
     if (!f || !t) continue;
     let sd = 2,
-      P = [f.x + W / 2, f.y + hh(f)];
+      P = [f.x + blockWidth / 2, f.y + blockHeight(f)];
     if (e.p != "next" && (e.p == "no") != !!f.fl) {
       sd = 1;
-      P = [f.x + W, f.y + hh(f) / 2];
+      P = [f.x + blockWidth, f.y + blockHeight(f) / 2];
     }
     const s = [Math.round(P[0] / 10) + DX[sd], Math.round(P[1] / 10) + DY[sd]],
       off = gOff[ei],
-      g = [Math.round((t.x + W / 2 + off) / 10), Math.round(t.y / 10) - 1],
+      g = [Math.round((t.x + blockWidth / 2 + off) / 10), Math.round(t.y / 10) - 1],
       T = [
-        t.x + W / 2 + off,
-        t.y + (t.t == "dec" || t.t == "gD" ? ((Math.abs(off) / (W / 2)) * hh(t)) / 2 : 0),
+        t.x + blockWidth / 2 + off,
+        t.y +
+          (t.t == "dec" || t.t == "gD"
+            ? ((Math.abs(off) / (blockWidth / 2)) * blockHeight(t)) / 2
+            : 0),
       ],
       sk = key(s[0], s[1]),
       gk = key(g[0], g[1]),
@@ -404,13 +410,13 @@ function routes() {
     );
     res[ei] = "M" + pts.map((p) => p.join(",")).join("L");
   }
-  rc.k = ck;
-  rc.v = res;
+  routeCache.k = ck;
+  routeCache.v = res;
   return res;
 }
 function tidy() {
   const ch = chartList().sort((a, b) => (b.name == "Main") - (a.name == "Main"));
-  if (!ch.length && S.n.length) ch.push({ name: "", st: S.n[0] });
+  if (!ch.length && flow.n.length) ch.push({ name: "", st: flow.n[0] });
   const pos = {},
     seen = new Set();
   let cb = 0;
@@ -431,13 +437,13 @@ function tidy() {
     while (qi < Q.length) {
       const [id, c0, r] = Q[qi++],
         cc = place(id, c0, r);
-      const nf = byId(id).fl,
+      const nf = nodeById(id).fl,
         rt = (e) => e.p != "next" && (e.p == "no") != !!nf;
-      S.e
+      flow.e
         .filter((e) => e.f == id)
         .sort((a, b) => rt(a) - rt(b))
         .forEach((e) => {
-          if (!seen.has(e.t) && byId(e.t)) {
+          if (!seen.has(e.t) && nodeById(e.t)) {
             seen.add(e.t);
             Q.push([e.t, rt(e) ? cc + 1 : cc, r + 1]);
           }
@@ -446,26 +452,26 @@ function tidy() {
     cb += mc + 2;
   }
   let k = 0;
-  S.n
+  flow.n
     .filter((n) => !seen.has(n.id))
     .forEach((n) => {
       pos[n.id] = [cb + (k % 3), Math.floor(k / 3)];
       k++;
     });
   const rh = [];
-  S.n.forEach((n) => {
+  flow.n.forEach((n) => {
     const r = pos[n.id][1];
-    rh[r] = Math.max(rh[r] || 0, hh(n));
+    rh[r] = Math.max(rh[r] || 0, blockHeight(n));
   });
   const ry = [];
   let y = 40;
   for (let i = 0; i < rh.length; i++) {
     ry[i] = y;
-    y += Math.max(rh[i] || H, H) + 50;
+    y += Math.max(rh[i] || BLOCK_H, BLOCK_H) + 50;
   }
-  S.n.forEach((n) => {
+  flow.n.forEach((n) => {
     const p = pos[n.id];
-    n.x = (GC ? 70 : 60) + p[0] * G;
+    n.x = (isGcse ? 70 : 60) + p[0] * colSpacing;
     n.y = ry[p[1]];
   });
   draw();
@@ -473,86 +479,98 @@ function tidy() {
 $("#tidy").onclick = tidy;
 $("#clr").onclick = () => {
   halt();
-  if (GC) {
-    gStop();
-    S.n = [{ id: "s", t: "gT", tx: "Start", x: 30, y: 40 }];
-    S.e = [];
-    S.cs = {};
+  if (isGcse) {
+    gcseStop();
+    flow.n = [{ id: "s", t: "gT", tx: "Start", x: 30, y: 40 }];
+    flow.e = [];
+    flow.cs = {};
     $("#code").value = "";
-    edSync();
+    editorSync();
   } else {
-    S.n = [{ id: "s", t: "start", x: 60, y: 40 }];
-    S.e = [];
-    S.cs = {};
+    flow.n = [{ id: "s", t: "start", x: 60, y: 40 }];
+    flow.e = [];
+    flow.cs = {};
   }
-  sel = null;
-  ms = new Set();
-  pend = null;
-  rc.k = "";
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
+  routeCache.k = "";
   draw();
-  insp();
-  st("Cleared. Press Undo if you didn’t mean to.");
+  showInspector();
+  setStatus("Cleared. Press Undo if you didn’t mean to.");
 };
-let simT = {};
+let simTimer = {};
 setInterval(() => {
-  if (!run) {
-    simT = {};
+  if (!ks3Run) {
+    simTimer = {};
     return;
   }
-  const f = D[S.m] && D[S.m].sim;
+  const f = MIMICS[flow.m] && MIMICS[flow.m].sim;
   if (f) {
     f(0.25 * spd(), 0.25);
     paint();
   }
 }, 250);
 if ($("#ex")) $("#ex").onclick = () => {
-  if (GC) {
-    gExample();
+  if (isGcse) {
+    loadGcseExample();
     return;
   }
-  if (S.act != "Main") goChart("Main");
+  if (flow.act != "Main") goChart("Main");
   halt();
-  out = {};
+  liveOutputs = {};
   paint();
-  const b = build(S.m, true);
-  S.n = b.n;
-  S.e = b.e;
-  sel = null;
-  ms = new Set();
-  pend = null;
+  const b = buildExample(flow.m, true);
+  flow.n = b.n;
+  flow.e = b.e;
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
   draw();
-  insp();
+  showInspector();
   tabs();
-  st("Example loaded. Press Run to try it.");
+  setStatus("Example loaded. Press Run to try it.");
 };
-const fnName = (c) => (c == "Main" ? "run" : "sub_" + c),
+const chartFnName = (c) => (c == "Main" ? "run" : "sub_" + c),
   chartNames = () => chartList().map((c) => c.name),
   chartOf = (nm) => {
     const c = chartList().find((c) => c.name == nm);
-    return c ? { n: S.n, e: S.e, st: c.st } : undefined;
+    return c ? { n: flow.n, e: flow.e, st: c.st } : undefined;
   };
 function goChart(nm) {
   return;
-  S.cs[S.act] = { n: S.n, e: S.e };
-  const c = S.cs[nm];
-  delete S.cs[nm];
-  S.act = nm;
-  S.n = c.n;
-  S.e = c.e;
-  sel = null;
-  ms = new Set();
-  pend = null;
-  box = null;
+  flow.cs[flow.act] = { n: flow.n, e: flow.e };
+  const c = flow.cs[nm];
+  delete flow.cs[nm];
+  flow.act = nm;
+  flow.n = c.n;
+  flow.e = c.e;
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
+  selectBox = null;
   draw();
-  insp();
+  showInspector();
   tabs();
 }
-function view() {
-  if (run) goChart(run.ch);
+function showCurrentChart() {
+  if (ks3Run) goChart(ks3Run.ch);
 }
-let vals = {};
-const RES = ["and", "or", "not", "true", "false", "min", "max", "abs", "round", "int", "rand"];
-function tok(s) {
+let varValues = {};
+const RESERVED_WORDS = [
+  "and",
+  "or",
+  "not",
+  "true",
+  "false",
+  "min",
+  "max",
+  "abs",
+  "round",
+  "int",
+  "rand",
+];
+function tokenizeExpr(s) {
   const t = [],
     re = /\s*(?:(\d+\.?\d*|\.\d+)|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[-+*\/%(),<>!=]))/y;
   let m,
@@ -570,12 +588,12 @@ function tok(s) {
   }
   return t;
 }
-function ev(s) {
-  const T = tok(s),
+function evalExpr(s) {
+  const T = tokenizeExpr(s),
     V =
-      Object.keys(vals).length || !S.vars.length
-        ? vals
-        : Object.fromEntries(S.vars.map((v) => [v.k, v.v]));
+      Object.keys(varValues).length || !flow.vars.length
+        ? varValues
+        : Object.fromEntries(flow.vars.map((v) => [v.k, v.v]));
   let p = 0;
   const nx = () => T[p++],
     isO = (...a) => T[p] && T[p].o && a.includes(T[p].o),
@@ -696,10 +714,10 @@ function ev(s) {
       if (t.id == "true") return 1;
       if (t.id == "false") return 0;
       {
-        const ii = S.mm.inps.find((q) => q.k == t.id);
-        if (ii) return ii.an ? +(inp[t.id] ?? ii.v) : inp[t.id] ? 1 : 0;
+        const ii = flow.mm.inps.find((q) => q.k == t.id);
+        if (ii) return ii.an ? +(liveInputs[t.id] ?? ii.v) : liveInputs[t.id] ? 1 : 0;
       }
-      if (M().out.includes(t.id)) return out[t.id] ? 1 : 0;
+      if (currentMimic().out.includes(t.id)) return liveOutputs[t.id] ? 1 : 0;
       throw Error("Unknown name “" + t.id + "”");
     }
     throw Error("Didn’t expect “" + (t.o || "") + "” in “" + s + "”");
@@ -712,19 +730,19 @@ function ev(s) {
 function doCalc(n) {
   (n.calc || []).forEach((c) => {
     if (!c.v) return;
-    const r = ev(c.x || "0");
-    vals[c.v] = Math.round(r * 1e9) / 1e9;
+    const r = evalExpr(c.x || "0");
+    varValues[c.v] = Math.round(r * 1e9) / 1e9;
   });
   varLive();
 }
 function varsUI() {
   histSched();
   const el = $("#vlist");
-  el.innerHTML = S.vars.length
-    ? S.vars
+  el.innerHTML = flow.vars.length
+    ? flow.vars
         .map(
           (v, i) =>
-            `<div class="vr"><input type="text" data-vk="${i}" value="${esc(v.k)}" aria-label="Variable name" style="width:96px"><span class="mut">starts at</span><input type="number" data-vv="${i}" value="${v.v}" aria-label="Starting value" style="width:72px"><b class="vn" title="Current value"></b><button data-vx="${i}" aria-label="Delete variable">✕</button></div>`,
+            `<div class="vr"><input type="text" data-vk="${i}" value="${escapeHtml(v.k)}" aria-label="Variable name" style="width:96px"><span class="mut">starts at</span><input type="number" data-vv="${i}" value="${v.v}" aria-label="Starting value" style="width:72px"><b class="vn" title="Current value"></b><button data-vx="${i}" aria-label="Delete variable">✕</button></div>`,
         )
         .join("")
     : `<div class="mut" style="padding:8px">No variables yet. Add one, then use it in a Process or Decision block.</div>`;
@@ -734,41 +752,42 @@ function varsUI() {
   el.querySelectorAll("[data-vv]").forEach(
     (e) =>
       (e.onchange = () => {
-        S.vars[+e.dataset.vv].v = +e.value || 0;
+        flow.vars[+e.dataset.vv].v = +e.value || 0;
       }),
   );
   el.querySelectorAll("[data-vx]").forEach(
     (b) =>
       (b.onclick = () => {
-        S.vars.splice(+b.dataset.vx, 1);
+        flow.vars.splice(+b.dataset.vx, 1);
         varsUI();
-        insp();
+        showInspector();
       }),
   );
   varLive();
 }
 function varLive() {
   document.querySelectorAll("#vlist .vn").forEach((e, i) => {
-    const v = S.vars[i];
-    e.textContent = v && vals[v.k] !== undefined ? "= " + Math.round(vals[v.k] * 1000) / 1000 : "";
+    const v = flow.vars[i];
+    e.textContent =
+      v && varValues[v.k] !== undefined ? "= " + Math.round(varValues[v.k] * 1000) / 1000 : "";
   });
 }
 function renameVar(i, v) {
   v = v.replace(/\W/g, "");
-  const o = S.vars[i].k;
+  const o = flow.vars[i].k;
   if (
     !v ||
     /^\d/.test(v) ||
-    RES.includes(v) ||
-    S.vars.some((q) => q.k == v) ||
-    M().inp[v] !== undefined
+    RESERVED_WORDS.includes(v) ||
+    flow.vars.some((q) => q.k == v) ||
+    currentMimic().inp[v] !== undefined
   ) {
     varsUI();
     return;
   }
-  S.vars[i].k = v;
+  flow.vars[i].k = v;
   const re = new RegExp("\\b" + o + "\\b", "g");
-  [...Object.values(S.cs), S].forEach((C) =>
+  [...Object.values(flow.cs), flow].forEach((C) =>
     C.n.forEach((n) => {
       if (n.calc)
         n.calc.forEach((c) => {
@@ -781,17 +800,17 @@ function renameVar(i, v) {
   );
   varsUI();
   draw();
-  insp();
+  showInspector();
 }
 $("#addv").onclick = () => {
   let k = 1;
-  while (S.vars.some((q) => q.k == "var" + k)) k++;
-  S.vars.push({ k: "var" + k, v: 0 });
+  while (flow.vars.some((q) => q.k == "var" + k)) k++;
+  flow.vars.push({ k: "var" + k, v: 0 });
   varsUI();
-  insp();
+  showInspector();
 };
 function dropSub(nm) {
-  [...Object.values(S.cs), S].forEach((C) => {
+  [...Object.values(flow.cs), flow].forEach((C) => {
     const ids = new Set(C.n.filter((n) => n.t == "sub" && n.c == nm).map((n) => n.id));
     C.n = C.n.filter((n) => !ids.has(n.id));
     C.e = C.e.filter((e) => !ids.has(e.f) && !ids.has(e.t));
@@ -803,20 +822,20 @@ function renameChart(v) {
     tabs();
     return;
   }
-  const old = S.act;
-  S.act = v;
-  if (GC) {
-    const s0 = S.n.find((n) => n.t == "gT" && !n.e);
+  const old = flow.act;
+  flow.act = v;
+  if (isGcse) {
+    const s0 = flow.n.find((n) => n.t == "gT" && !n.e);
     if (s0)
       s0.tx = (s0.tx || "").replace(new RegExp("^(\\s*(?:def\\s+)?)" + old + "\\b"), "$1" + v);
   }
-  [...Object.values(S.cs), S].forEach((C) =>
+  [...Object.values(flow.cs), flow].forEach((C) =>
     C.n.forEach((n) => {
       if (n.t == "sub" && n.c == old) n.c = v;
     }),
   );
   draw();
-  insp();
+  showInspector();
   tabs();
 }
 function tabsOld() {
@@ -825,20 +844,20 @@ function tabsOld() {
     chartNames()
       .map(
         (k) =>
-          `<button data-ch="${k}"${k == S.act ? ' class="pri"' : ""}>${k == "Main" ? "Main program" : esc(k)}</button>`,
+          `<button data-ch="${k}"${k == flow.act ? ' class="pri"' : ""}>${k == "Main" ? "Main program" : escapeHtml(k)}</button>`,
       )
       .join("") +
     `<button id="nsub" title="Create a new subprogram">+ Subprogram</button>` +
-    (S.act != "Main"
-      ? `<input type="text" id="chn" value="${esc(S.act)}" aria-label="Subprogram name"><button id="dsub">Delete</button>`
+    (flow.act != "Main"
+      ? `<input type="text" id="chn" value="${escapeHtml(flow.act)}" aria-label="Subprogram name"><button id="dsub">Delete</button>`
       : "");
   el.querySelectorAll("[data-ch]").forEach((b) => (b.onclick = () => goChart(b.dataset.ch)));
   $("#nsub").onclick = () => {
     let k = 1;
     while (chartNames().includes("Sub" + k)) k++;
-    S.cs[S.act] = { n: S.n, e: S.e };
-    S.act = "Sub" + k;
-    S.n = GC
+    flow.cs[flow.act] = { n: flow.n, e: flow.e };
+    flow.act = "Sub" + k;
+    flow.n = isGcse
       ? [
           { id: "s", t: "gT", tx: "Sub" + k + "()", x: 30, y: 20 },
           { id: "e", t: "gT", e: 1, tx: "End", x: 30, y: 110 },
@@ -847,12 +866,12 @@ function tabsOld() {
           { id: "s", t: "start", x: 30, y: 20 },
           { id: "e", t: "end", x: 30, y: 110 },
         ];
-    S.e = [{ f: "s", p: "next", t: "e" }];
-    sel = null;
-    ms = new Set();
-    pend = null;
+    flow.e = [{ f: "s", p: "next", t: "e" }];
+    selectedId = null;
+    selectedIds = new Set();
+    pendingArrow = null;
     draw();
-    insp();
+    showInspector();
     tabs();
   };
   const c = $("#chn");
@@ -860,68 +879,70 @@ function tabsOld() {
   const d = $("#dsub");
   if (d)
     d.onclick = () => {
-      const nm = S.act;
+      const nm = flow.act;
       goChart("Main");
-      delete S.cs[nm];
+      delete flow.cs[nm];
       dropSub(nm);
       draw();
-      insp();
+      showInspector();
       tabs();
     };
 }
-function route(e) {
-  const f = byId(e.f),
-    t = byId(e.t);
+function routeArrowSimple(e) {
+  const f = nodeById(e.f),
+    t = nodeById(e.t);
   if (!f || !t) return "";
-  const fh = hh(f),
-    th = hh(t);
-  if (f === t) return `M${f.x + W},${f.y + fh / 2}h30V${f.y - 16}H${f.x + W / 2}V${f.y}`;
+  const fh = blockHeight(f),
+    th = blockHeight(t);
+  if (f === t)
+    return `M${f.x + blockWidth},${f.y + fh / 2}h30V${f.y - 16}H${f.x + blockWidth / 2}V${f.y}`;
   const below = t.y >= f.y + fh - 2,
-    top = [t.x + W / 2, t.y];
+    top = [t.x + blockWidth / 2, t.y];
   let dir = 0,
-    a = [f.x + W / 2, f.y + fh];
+    a = [f.x + blockWidth / 2, f.y + fh];
   if (e.p == "yes") {
-    a = [f.x, f.y + H / 2];
+    a = [f.x, f.y + BLOCK_H / 2];
     dir = -1;
   } else if (e.p == "no") {
-    a = [f.x + W, f.y + H / 2];
+    a = [f.x + blockWidth, f.y + BLOCK_H / 2];
     dir = 1;
   }
   if (e.p == "next" && !below && t.t != "dec") {
-    if (t.x >= f.x + W + 10) {
-      const s = [f.x + W, f.y + fh / 2],
+    if (t.x >= f.x + blockWidth + 10) {
+      const s = [f.x + blockWidth, f.y + fh / 2],
         b = [t.x, t.y + th / 2];
-      return bez(s, [s[0] + 60, s[1]], [b[0] - 60, b[1]], b);
+      return bezierPath(s, [s[0] + 60, s[1]], [b[0] - 60, b[1]], b);
     }
-    if (t.x + W + 10 <= f.x) {
+    if (t.x + blockWidth + 10 <= f.x) {
       const s = [f.x, f.y + fh / 2],
-        b = [t.x + W, t.y + th / 2];
-      return bez(s, [s[0] - 60, s[1]], [b[0] + 60, b[1]], b);
+        b = [t.x + blockWidth, t.y + th / 2];
+      return bezierPath(s, [s[0] - 60, s[1]], [b[0] + 60, b[1]], b);
     }
   }
-  if (below) return bez(a, [a[0] + dir * 50, a[1] + (dir ? 0 : 50)], [top[0], top[1] - 50], top);
-  const xs = f.x > t.x ? Math.min(f.x, t.x) - 16 : Math.max(f.x, t.x) + W + 16;
+  if (below)
+    return bezierPath(a, [a[0] + dir * 50, a[1] + (dir ? 0 : 50)], [top[0], top[1] - 50], top);
+  const xs = f.x > t.x ? Math.min(f.x, t.x) - 16 : Math.max(f.x, t.x) + blockWidth + 16;
   return `M${a}` + (dir ? `H${xs}` : `V${a[1] + 16}H${xs}`) + `V${t.y - 16}H${top[0]}V${top[1]}`;
 }
 function node(n) {
   const c =
-      (chkBad.has(n.id) ? " bad" : "") +
-      ((run && run.cur == n.id) ||
-      (grun && grun.mode == "chart" && !(grun.fin && !grun.err) && grun.cur == n.id)
+      (checkBadIds.has(n.id) ? " bad" : "") +
+      ((ks3Run && ks3Run.cur == n.id) ||
+      (gcseRun && gcseRun.mode == "chart" && !(gcseRun.fin && !gcseRun.err) && gcseRun.cur == n.id)
         ? " cur"
         : "") +
-      (ms.has(n.id) ? " sel" : "") +
-      (pend && pend.f == n.id ? " pend" : ""),
+      (selectedIds.has(n.id) ? " sel" : "") +
+      (pendingArrow && pendingArrow.f == n.id ? " pend" : ""),
     dc = n.t == "dec" || n.t == "gD";
   const shape = dc
-    ? `<polygon points="${W / 2},0 ${W},${hh(n) / 2} ${W / 2},${hh(n)} 0,${hh(n) / 2}"/>`
+    ? `<polygon points="${blockWidth / 2},0 ${blockWidth},${blockHeight(n) / 2} ${blockWidth / 2},${blockHeight(n)} 0,${blockHeight(n) / 2}"/>`
     : n.t == "out" || n.t == "gIO"
-      ? `<polygon points="14,0 ${W},0 ${W - 14},${hh(n)} 0,${hh(n)}"/>`
+      ? `<polygon points="14,0 ${blockWidth},0 ${blockWidth - 14},${blockHeight(n)} 0,${blockHeight(n)}"/>`
       : n.t == "sub" || n.t == "gS"
-        ? `<rect width="${W}" height="${hh(n)}" rx="2"/><path d="M12,0V${hh(n)}M${W - 12},0V${hh(n)}"/>`
+        ? `<rect width="${blockWidth}" height="${blockHeight(n)}" rx="2"/><path d="M12,0V${blockHeight(n)}M${blockWidth - 12},0V${blockHeight(n)}"/>`
         : n.t == "gF"
-          ? `<path d="M0,0H${W}V${hh(n) - 6}C${W * 0.75},${hh(n) - 16} ${W * 0.25},${hh(n) + 6} 0,${hh(n) - 6}Z"/>`
-          : `<rect width="${W}" height="${hh(n)}" rx="${/start|end|gT/.test(n.t) ? 20 : 3}"/>`;
+          ? `<path d="M0,0H${blockWidth}V${blockHeight(n) - 6}C${blockWidth * 0.75},${blockHeight(n) - 16} ${blockWidth * 0.25},${blockHeight(n) + 6} 0,${blockHeight(n) - 6}Z"/>`
+          : `<rect width="${blockWidth}" height="${blockHeight(n)}" rx="${/start|end|gT/.test(n.t) ? 20 : 3}"/>`;
   const pt = (p, x, y) =>
     `<circle class="pt" data-port="${p}" cx="${x}" cy="${y}" r="6"><title>Drag to the next block, or click here then click it</title></circle>`;
   const ports =
@@ -929,21 +950,21 @@ function node(n) {
       ? ""
       : dc
         ? n.fl
-          ? pt("no", W / 2, hh(n)) + pt("yes", W, hh(n) / 2)
-          : pt("yes", W / 2, hh(n)) + pt("no", W, hh(n) / 2)
-        : pt("next", W / 2, hh(n));
-  return `<g class="nd t-${n.t == "gT" ? (n.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[n.t] || n.t}${GC ? " gc" : ""}${c}" data-id="${n.id}" transform="translate(${n.x},${n.y})">${shape}<text text-anchor="middle">${lines(
+          ? pt("no", blockWidth / 2, blockHeight(n)) + pt("yes", blockWidth, blockHeight(n) / 2)
+          : pt("yes", blockWidth / 2, blockHeight(n)) + pt("no", blockWidth, blockHeight(n) / 2)
+        : pt("next", blockWidth / 2, blockHeight(n));
+  return `<g class="nd t-${n.t == "gT" ? (n.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[n.t] || n.t}${isGcse ? " gc" : ""}${c}" data-id="${n.id}" transform="translate(${n.x},${n.y})">${shape}<text text-anchor="middle">${blockLines(
     n,
   )
     .map(
       (l, i) =>
-        `<tspan x="${W / 2}" y="${hh(n) / 2 + 4 - (lines(n).length - 1) * 7 + i * 14}"${l.length > (GC ? (n.t == "gD" ? 18 : 23) : n.t == "dec" ? 13 : 18) ? ` textLength="${n.t == "dec" || n.t == "gD" ? W - 44 : W - 24}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(l)}</tspan>`,
+        `<tspan x="${blockWidth / 2}" y="${blockHeight(n) / 2 + 4 - (blockLines(n).length - 1) * 7 + i * 14}"${l.length > (isGcse ? (n.t == "gD" ? 18 : 23) : n.t == "dec" ? 13 : 18) ? ` textLength="${n.t == "dec" || n.t == "gD" ? blockWidth - 44 : blockWidth - 24}" lengthAdjust="spacingAndGlyphs"` : ""}>${escapeHtml(l)}</tspan>`,
     )
     .join(
       "",
-    )}</text>${dc ? ynTag(n.fl ? "No" : "Yes", W / 2 + 6, hh(n) + 4) + ynTag(n.fl ? "Yes" : "No", W + 8, hh(n) / 2 - 18) : ""}${ports}</g>`;
+    )}</text>${dc ? yesNoTag(n.fl ? "No" : "Yes", blockWidth / 2 + 6, blockHeight(n) + 4) + yesNoTag(n.fl ? "Yes" : "No", blockWidth + 8, blockHeight(n) / 2 - 18) : ""}${ports}</g>`;
 }
-const ynTag = (t, x, y) => {
+const yesNoTag = (t, x, y) => {
   const w = t == "Yes" ? 28 : 24;
   return `<g class="yn ${t == "Yes" ? "yy" : "nn"}"><rect x="${x}" y="${y}" width="${w}" height="15" rx="7.5"/><text x="${x + w / 2}" y="${y + 11}" text-anchor="middle">${t}</text></g>`;
 };
@@ -951,7 +972,7 @@ function draw() {
   histSched();
   let h = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mut)"/></marker><marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>`;
   h += framesSvg();
-  const RT = routes(),
+  const RT = routeAllArrows(),
     plen = (d) => {
       let L = 0;
       const q = d
@@ -962,46 +983,52 @@ function draw() {
         L += Math.abs(q[k][0] - q[k - 1][0]) + Math.abs(q[k][1] - q[k - 1][1]);
       return L;
     };
-  S.e
+  flow.e
     .map((e, i) => i)
     .filter((i) => RT[i])
     .sort((a, b) => {
-      const ba = byId(S.e[a].t) && byId(S.e[a].f) && byId(S.e[a].t).y <= byId(S.e[a].f).y,
-        bb = byId(S.e[b].t) && byId(S.e[b].f) && byId(S.e[b].t).y <= byId(S.e[b].f).y;
+      const ba =
+          nodeById(flow.e[a].t) &&
+          nodeById(flow.e[a].f) &&
+          nodeById(flow.e[a].t).y <= nodeById(flow.e[a].f).y,
+        bb =
+          nodeById(flow.e[b].t) &&
+          nodeById(flow.e[b].f) &&
+          nodeById(flow.e[b].t).y <= nodeById(flow.e[b].f).y;
       return bb - ba || plen(RT[b]) - plen(RT[a]);
     })
     .forEach((i) => {
-      const e = S.e[i],
+      const e = flow.e[i],
         d = RT[i];
       if (d)
         h += `<g class="eg"><path class="edh" d="${d}"/><path class="ed" d="${d}" marker-end="url(#ar)"/><path class="hit" data-e="${i}" d="${d}"><title>Click to remove this arrow</title></path></g>`;
     });
-  S.n.forEach((n) => (h += node(n)));
-  if (box)
-    h += `<rect x="${Math.min(box.x0, box.x1)}" y="${Math.min(box.y0, box.y1)}" width="${Math.abs(box.x1 - box.x0)}" height="${Math.abs(box.y1 - box.y0)}" fill="rgba(42,98,214,.12)" stroke="var(--acc)" stroke-dasharray="4 3"/>`;
-  const cw = Math.max(520, ...S.n.map((n) => n.x + W + 80)),
-    chh = Math.max(380, ...S.n.map((n) => n.y + hh(n) + 60));
-  svg.setAttribute("viewBox", `0 0 ${cw} ${chh}`);
-  svg.setAttribute("width", Math.round(cw * Z));
-  svg.setAttribute("height", Math.round(chh * Z));
-  svg.innerHTML = h;
+  flow.n.forEach((n) => (h += node(n)));
+  if (selectBox)
+    h += `<rect x="${Math.min(selectBox.x0, selectBox.x1)}" y="${Math.min(selectBox.y0, selectBox.y1)}" width="${Math.abs(selectBox.x1 - selectBox.x0)}" height="${Math.abs(selectBox.y1 - selectBox.y0)}" fill="rgba(42,98,214,.12)" stroke="var(--acc)" stroke-dasharray="4 3"/>`;
+  const cw = Math.max(520, ...flow.n.map((n) => n.x + blockWidth + 80)),
+    chh = Math.max(380, ...flow.n.map((n) => n.y + blockHeight(n) + 60));
+  canvasSvg.setAttribute("viewBox", `0 0 ${cw} ${chh}`);
+  canvasSvg.setAttribute("width", Math.round(cw * zoom));
+  canvasSvg.setAttribute("height", Math.round(chh * zoom));
+  canvasSvg.innerHTML = h;
   try {
-    placePop();
+    placeEditPopup();
   } catch (e) {}
 }
-function insp() {
-  const n = ms.size == 1 ? byId([...ms][0]) : null,
-    showP = !!n || ms.size > 1,
+function showInspector() {
+  const n = selectedIds.size == 1 ? nodeById([...selectedIds][0]) : null,
+    showP = !!n || selectedIds.size > 1,
     pp = $("#bpop");
   $("#insp").innerHTML =
     `<span class="mut">Tip: click a block to edit · drag from a ● dot to a block to join (or click the dot, then the block) · click an arrow to remove · drag on empty space to select several</span>`;
   pp.hidden = !showP;
   if (!showP) return;
   $("#popt").textContent =
-    ms.size > 1
+    selectedIds.size > 1
       ? "Selection"
-      : (GC
-          ? KN[n.t]
+      : (isGcse
+          ? BLOCK_KIND_NAMES[n.t]
           : {
               out: "Output",
               wait: "Process",
@@ -1011,21 +1038,21 @@ function insp() {
               sub: "Subprogram",
             }[n.t]) || "Block";
   const el = $("#popb");
-  setTimeout(placePop);
-  if (GC && n && n.t[0] == "g") {
-    gInsp(n, el);
+  setTimeout(placeEditPopup);
+  if (isGcse && n && n.t[0] == "g") {
+    gcseInspector(n, el);
     return;
   }
-  if (ms.size > 1) {
-    el.innerHTML = `<b>${ms.size} blocks selected</b><span class="mut">Drag any of them to move the group.</span><button id="idel">Delete ${ms.size} blocks</button>`;
-    $("#idel").onclick = delSel;
+  if (selectedIds.size > 1) {
+    el.innerHTML = `<b>${selectedIds.size} blocks selected</b><span class="mut">Drag any of them to move the group.</span><button id="idel">Delete ${selectedIds.size} blocks</button>`;
+    $("#idel").onclick = deleteSelected;
     return;
   }
   if (!n) {
     el.innerHTML = `<span class="mut">Tip: click a block to edit · click a ● dot then a block to join · click an arrow to remove · drag to select several</span>`;
     return;
   }
-  const m = M(),
+  const m = currentMimic(),
     op = (l, v) =>
       (l.includes(v) ? l : [...l, v])
         .map((o) => `<option${o == v ? " selected" : ""}>${o}</option>`)
@@ -1046,14 +1073,14 @@ function insp() {
         .map(
           (c, i) =>
             `<span class="oo"><select data-cv="${i}" aria-label="Variable">${op(
-              S.vars.map((v) => v.k),
+              flow.vars.map((v) => v.k),
               c.v,
-            )}</select> = <input type="text" data-cx="${i}" value="${esc(c.x || "")}" placeholder="e.g. count + 1" aria-label="Calculation" style="width:150px"><button data-cd="${i}" aria-label="Remove calculation">✕</button></span>`,
+            )}</select> = <input type="text" data-cx="${i}" value="${escapeHtml(c.x || "")}" placeholder="e.g. count + 1" aria-label="Calculation" style="width:150px"><button data-cd="${i}" aria-label="Remove calculation">✕</button></span>`,
         )
         .join("") +
-      `<button id="ica"${S.vars.length ? "" : ' disabled title="Add a variable first: open Advanced in the shapes bar"'}>+ Calculation</button>`;
+      `<button id="ica"${flow.vars.length ? "" : ' disabled title="Add a variable first: open Advanced in the shapes bar"'}>+ Calculation</button>`;
   if (n.t == "dec") {
-    const K = [...S.mm.inps.filter((i) => i.an).map((i) => i.k), ...S.vars.map((v) => v.k)];
+    const K = [...flow.mm.inps.filter((i) => i.an).map((i) => i.k), ...flow.vars.map((v) => v.k)];
     h =
       `<select id="idm" aria-label="Decision type">${[
         ["i", "Input ON/OFF"],
@@ -1065,11 +1092,11 @@ function insp() {
         )
         .join("")}</select> ` +
       (n.m == "c"
-        ? `Is <input type="text" id="idq" value="${esc(n.q || "")}" placeholder="e.g. count >= 3 and Button" aria-label="Condition" style="width:190px">?`
+        ? `Is <input type="text" id="idq" value="${escapeHtml(n.q || "")}" placeholder="e.g. count >= 3 and Button" aria-label="Condition" style="width:190px">?`
         : n.m == "k"
           ? K.length
             ? `Is <select id="icv" aria-label="Sensor or variable">${op(K, n.cv)}</select> <select id="ico" aria-label="Comparison">${Object.entries(
-                OPS,
+                COMPARE_OPS,
               )
                 .map(
                   ([v, t]) => `<option value="${v}"${n.co == v ? " selected" : ""}>${t}</option>`,
@@ -1079,13 +1106,13 @@ function insp() {
                 )}</select> <input type="number" id="icx" value="${+n.cx || 0}" aria-label="Value" style="width:72px">?`
             : `<span class="mut">Add a sensor or a variable first.</span>`
           : `Is <select id="ii" aria-label="Input">${op(
-              S.mm.inps.filter((i) => !i.an).map((i) => i.k),
+              flow.mm.inps.filter((i) => !i.an).map((i) => i.k),
               n.i,
             )}</select> <select id="ion" aria-label="ON or OFF"><option value="0"${n.off ? "" : " selected"}>ON</option><option value="1"${n.off ? " selected" : ""}>OFF</option></select>?`) +
       `<span class="nl"></span><span class="mut">Yes arrow leaves from the</span> <select id="ifl" aria-label="Side the Yes arrow leaves from"><option value="0"${n.fl ? "" : " selected"}>bottom</option><option value="1"${n.fl ? " selected" : ""}>right</option></select>`;
   }
   if (n.t == "start" || n.t == "end")
-    h = `<span class="mut">Terminator</span> <select id="it"><option value="start"${n.t == "start" ? " selected" : ""}>Start</option><option value="end"${n.t == "end" ? " selected" : ""}>End</option></select>${n.t == "start" ? ` <input type="text" id="inm" value="${esc(n.nm || "")}" placeholder="Main program" title="Leave empty for the main program, or type a name to make this a subprogram" aria-label="Subprogram name, empty for the main program" style="width:160px">` : ""}`;
+    h = `<span class="mut">Terminator</span> <select id="it"><option value="start"${n.t == "start" ? " selected" : ""}>Start</option><option value="end"${n.t == "end" ? " selected" : ""}>End</option></select>${n.t == "start" ? ` <input type="text" id="inm" value="${escapeHtml(n.nm || "")}" placeholder="Main program" title="Leave empty for the main program, or type a name to make this a subprogram" aria-label="Subprogram name, empty for the main program" style="width:160px">` : ""}`;
   if (n.t == "sub")
     h = `<span class="mut">Subprogram</span> <select id="isb">${op(
       chartNames().filter((x) => x != "Main"),
@@ -1119,7 +1146,7 @@ function insp() {
       (b.onclick = () => {
         n.o.splice(+b.dataset.ox, 1);
         draw();
-        insp();
+        showInspector();
       }),
   );
   const ad = $("#iadd");
@@ -1127,7 +1154,7 @@ function insp() {
     ad.onclick = () => {
       n.o.push({ a: m.out.find((o) => !n.o.some((x) => x.a == o)) || m.out[0], v: true });
       draw();
-      insp();
+      showInspector();
     };
   on("#is", (v) => (n.s = Math.max(0, +v || 0)));
   on("#ii", (v) => (n.i = v));
@@ -1143,33 +1170,33 @@ function insp() {
           old = n.nm;
         if (v && v !== old && chartList().some((c) => c.name == v)) {
           q.value = old || "";
-          st("There is already a subprogram called " + v + ".");
+          setStatus("There is already a subprogram called " + v + ".");
           return;
         }
         if (v) n.nm = v;
         else delete n.nm;
-        S.n.forEach((m) => {
+        flow.n.forEach((m) => {
           if (m.t == "sub" && old && m.c == old) m.c = v || undefined;
         });
         draw();
-        insp();
+        showInspector();
       };
   }
   on("#ifl", (v) => (n.fl = v == "1"));
   on("#idm", (v) => {
     n.m = v;
-    if (v == "c" && !n.q) n.q = n.cv ? kq(n) : "";
+    if (v == "c" && !n.q) n.q = n.cv ? compareExpr(n) : "";
     if (v == "k" && !n.cv) {
-      const a = S.mm.inps.find((i) => i.an);
-      n.cv = a ? a.k : (S.vars[0] || {}).k || "";
+      const a = flow.mm.inps.find((i) => i.an);
+      n.cv = a ? a.k : (flow.vars[0] || {}).k || "";
       n.co = "<";
       n.cx = a ? Math.round((a.min + a.max) / 2) : 0;
     }
     if (v == "i" && !n.i) {
-      const d = S.mm.inps.find((i) => !i.an);
+      const d = flow.mm.inps.find((i) => !i.an);
       n.i = d && d.k;
     }
-    insp();
+    showInspector();
   });
   on("#ion", (v) => (n.off = v == "1"));
   on("#icv", (v) => (n.cv = v));
@@ -1209,25 +1236,25 @@ function insp() {
       (b.onclick = () => {
         n.calc.splice(+b.dataset.cd, 1);
         draw();
-        insp();
+        showInspector();
       }),
   );
   {
     const ac = $("#ica");
     if (ac)
       ac.onclick = () => {
-        (n.calc = n.calc || []).push({ v: S.vars[0].k, x: "" });
+        (n.calc = n.calc || []).push({ v: flow.vars[0].k, x: "" });
         draw();
-        insp();
+        showInspector();
       };
   }
   on("#isb", (v) => (n.c = v));
   $("#idel").onclick = () => delNode(n.id);
 }
-function placePop() {
+function placeEditPopup() {
   const pp = $("#bpop");
   if (pp.hidden) return;
-  const L = [...ms].map(byId).filter(Boolean);
+  const L = [...selectedIds].map(nodeById).filter(Boolean);
   if (!L.length) {
     pp.hidden = true;
     return;
@@ -1236,23 +1263,23 @@ function placePop() {
   if (!sec) return;
   pp.style.width = Math.max(200, Math.min(320, $("#cv").clientWidth - 12)) + "px";
   const R = sec.getBoundingClientRect(),
-    sr = svg.getBoundingClientRect(),
+    sr = canvasSvg.getBoundingClientRect(),
     cr = $("#cv").getBoundingClientRect(),
     pw = pp.offsetWidth,
     ph = pp.offsetHeight,
     x0 = Math.min(...L.map((n) => n.x)),
-    x1 = Math.max(...L.map((n) => n.x + W)),
+    x1 = Math.max(...L.map((n) => n.x + blockWidth)),
     y0 = Math.min(...L.map((n) => n.y)),
-    y1 = Math.max(...L.map((n) => n.y + hh(n))),
-    bl = sr.left - R.left + x0 * Z,
-    br = sr.left - R.left + x1 * Z,
-    bt = sr.top - R.top + y0 * Z,
-    bb = sr.top - R.top + y1 * Z,
+    y1 = Math.max(...L.map((n) => n.y + blockHeight(n))),
+    bl = sr.left - R.left + x0 * zoom,
+    br = sr.left - R.left + x1 * zoom,
+    bt = sr.top - R.top + y0 * zoom,
+    bb = sr.top - R.top + y1 * zoom,
     cl = cr.left - R.left,
     cw = cr.width,
     ct = cr.top - R.top,
     ch = cr.height;
-  const ar = sr.left - R.left + Math.max(...S.n.map((n) => n.x + W)) * Z + 48;
+  const ar = sr.left - R.left + Math.max(...flow.n.map((n) => n.x + blockWidth)) * zoom + 48;
   let x,
     y = bt;
   if (ar + pw <= cl + cw - 6 && ar - br < 420) x = Math.max(ar, br + 12);
@@ -1270,65 +1297,65 @@ function placePop() {
   pp.style.top = Math.round(y) + "px";
 }
 $("#popx").onclick = () => {
-  ms = new Set();
-  sel = null;
-  pend = null;
-  insp();
+  selectedIds = new Set();
+  selectedId = null;
+  pendingArrow = null;
+  showInspector();
   draw();
 };
-$("#cv").addEventListener("scroll", () => placePop());
-addEventListener("resize", () => placePop());
+$("#cv").addEventListener("scroll", () => placeEditPopup());
+addEventListener("resize", () => placeEditPopup());
 function delNode(id) {
-  ms = new Set([id]);
-  delSel();
+  selectedIds = new Set([id]);
+  deleteSelected();
 }
-function delSel() {
-  const g = new Set(ms);
-  S.n = S.n.filter((n) => !g.has(n.id));
-  S.e = S.e.filter((e) => !g.has(e.f) && !g.has(e.t));
-  ms = new Set();
-  sel = null;
-  pend = null;
+function deleteSelected() {
+  const g = new Set(selectedIds);
+  flow.n = flow.n.filter((n) => !g.has(n.id));
+  flow.e = flow.e.filter((e) => !g.has(e.f) && !g.has(e.t));
+  selectedIds = new Set();
+  selectedId = null;
+  pendingArrow = null;
   draw();
-  insp();
+  showInspector();
 }
 document.querySelectorAll("[data-add]").forEach(
   (b) =>
     (b.onclick = () => {
-      if (GC) {
-        gAdd(b.dataset.add);
+      if (isGcse) {
+        gcseAddBlock(b.dataset.add);
         return;
       }
       const t =
           b.dataset.add == "term"
-            ? S.n.some((n) => n.t == "start" && !n.nm)
+            ? flow.n.some((n) => n.t == "start" && !n.nm)
               ? "end"
               : "start"
             : b.dataset.add,
-        m = M(),
+        m = currentMimic(),
         cv = $("#cv");
       if (t == "sub" && chartList().length < 2)
-        return st("Make a subprogram first: use New subprogram in the shapes bar.");
+        return setStatus("Make a subprogram first: use New subprogram in the shapes bar.");
       if (
         (t == "out" && !m.out.length) ||
-        (t == "dec" && !Object.keys(m.inp).length && !S.vars.length)
+        (t == "dec" && !Object.keys(m.inp).length && !flow.vars.length)
       )
-        return st("Add a lamp or an input in Customise first.");
+        return setStatus("Add a lamp or an input in Customise first.");
       const id = "n" + Date.now().toString(36),
         n = {
           id,
           t,
-          x: Math.round((cv.scrollLeft + 20 + (S.n.length % 5) * 20) / 10) * 10,
-          y: Math.round((cv.scrollTop + 20 + (S.n.length % 5) * 20) / 10) * 10,
+          x: Math.round((cv.scrollLeft + 20 + (flow.n.length % 5) * 20) / 10) * 10,
+          y: Math.round((cv.scrollTop + 20 + (flow.n.length % 5) * 20) / 10) * 10,
         };
       if (t == "out") n.o = [{ a: m.out[0], v: true }];
       if (t == "wait") n.s = 1;
       if (t == "sub") n.c = (chartList().find((c) => c.name != "Main") || {}).name;
       if (t == "dec") {
-        const dg = S.mm.inps.filter((i) => !i.an);
+        const dg = flow.mm.inps.filter((i) => !i.an);
         n.i = dg[0] && dg[0].k;
         if (!n.i) {
-          const a = S.mm.inps.find((i) => i.an);
+          const a = flow.mm.inps.find((i) => i.an);
           if (a) {
             n.m = "k";
             n.cv = a.k;
@@ -1340,11 +1367,11 @@ document.querySelectorAll("[data-add]").forEach(
           }
         }
       }
-      S.n.push(n);
-      sel = id;
-      ms = new Set([id]);
+      flow.n.push(n);
+      selectedId = id;
+      selectedIds = new Set([id]);
       draw();
-      insp();
+      showInspector();
     }),
 );
 $("#cv").addEventListener("pointerdown", (ev) => {
@@ -1354,20 +1381,20 @@ $("#cv").addEventListener("pointerdown", (ev) => {
     cv = $("#cv");
   if (t === cv && (ev.offsetX >= cv.clientWidth || ev.offsetY >= cv.clientHeight)) return;
   if (he) {
-    S.e.splice(+he.dataset.e, 1);
+    flow.e.splice(+he.dataset.e, 1);
     draw();
     return;
   }
   if (t.dataset && t.dataset.port) {
-    pend = { f: g.dataset.id, p: t.dataset.port };
-    sel = null;
-    ms = new Set();
-    insp();
-    st("Drag to the block this arrow should lead to, or click it.");
+    pendingArrow = { f: g.dataset.id, p: t.dataset.port };
+    selectedId = null;
+    selectedIds = new Set();
+    showInspector();
+    setStatus("Drag to the block this arrow should lead to, or click it.");
     draw();
-    const r = svg.getBoundingClientRect(),
-      gn = byId(pend.f);
-    pdrag = {
+    const r = canvasSvg.getBoundingClientRect(),
+      gn = nodeById(pendingArrow.f);
+    portDrag = {
       sx: ev.clientX,
       sy: ev.clientY,
       px: gn.x + +t.getAttribute("cx"),
@@ -1378,25 +1405,25 @@ $("#cv").addEventListener("pointerdown", (ev) => {
     return;
   }
   const fr = t.closest && t.closest("[data-fr]");
-  if (fr && !pend) {
+  if (fr && !pendingArrow) {
     const sid = fr.dataset.fr,
-      n0 = byId(sid);
+      n0 = nodeById(sid);
     if (n0) {
-      ms = new Set(compOf(sid).map((n) => n.id));
-      sel = null;
-      const r = svg.getBoundingClientRect();
-      drag = {
+      selectedIds = new Set(connectedBlocks(sid).map((n) => n.id));
+      selectedId = null;
+      const r = canvasSvg.getBoundingClientRect();
+      blockDrag = {
         id: sid,
-        ox: (ev.clientX - r.left) / Z - n0.x,
-        oy: (ev.clientY - r.top) / Z - n0.y,
+        ox: (ev.clientX - r.left) / zoom - n0.x,
+        oy: (ev.clientY - r.top) / zoom - n0.y,
         mx: n0.x,
         my: n0.y,
-        s: [...ms].map((i) => {
-          const m = byId(i);
+        s: [...selectedIds].map((i) => {
+          const m = nodeById(i);
           return [m, m.x, m.y];
         }),
       };
-      insp();
+      showInspector();
       draw();
       ev.preventDefault();
       return;
@@ -1404,41 +1431,41 @@ $("#cv").addEventListener("pointerdown", (ev) => {
   }
   if (g) {
     const id = g.dataset.id;
-    if (pend) {
-      S.e = S.e.filter((e) => !(e.f == pend.f && e.p == pend.p));
-      S.e.push({ f: pend.f, p: pend.p, t: id });
-      pend = null;
-      st("");
+    if (pendingArrow) {
+      flow.e = flow.e.filter((e) => !(e.f == pendingArrow.f && e.p == pendingArrow.p));
+      flow.e.push({ f: pendingArrow.f, p: pendingArrow.p, t: id });
+      pendingArrow = null;
+      setStatus("");
     }
     if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
-      ms.has(id) ? ms.delete(id) : ms.add(id);
-    } else if (!ms.has(id)) ms = new Set([id]);
-    sel = ms.size == 1 ? [...ms][0] : null;
-    const n = byId(id),
-      r = svg.getBoundingClientRect();
-    drag = {
+      selectedIds.has(id) ? selectedIds.delete(id) : selectedIds.add(id);
+    } else if (!selectedIds.has(id)) selectedIds = new Set([id]);
+    selectedId = selectedIds.size == 1 ? [...selectedIds][0] : null;
+    const n = nodeById(id),
+      r = canvasSvg.getBoundingClientRect();
+    blockDrag = {
       id,
-      ox: (ev.clientX - r.left) / Z - n.x,
-      oy: (ev.clientY - r.top) / Z - n.y,
+      ox: (ev.clientX - r.left) / zoom - n.x,
+      oy: (ev.clientY - r.top) / zoom - n.y,
       mx: n.x,
       my: n.y,
-      s: [...ms].map((i) => {
-        const m = byId(i);
+      s: [...selectedIds].map((i) => {
+        const m = nodeById(i);
         return [m, m.x, m.y];
       }),
     };
-    insp();
+    showInspector();
     draw();
     ev.preventDefault();
     return;
   }
   if (ev.pointerType == "touch" && !placing) {
-    if (pend) {
-      pend = null;
-      st("");
+    if (pendingArrow) {
+      pendingArrow = null;
+      setStatus("");
       draw();
     }
-    tpan = {
+    touchPan = {
       x: ev.clientX,
       y: ev.clientY,
       l: cv.scrollLeft,
@@ -1447,93 +1474,94 @@ $("#cv").addEventListener("pointerdown", (ev) => {
     };
     return;
   }
-  pend = null;
-  st("");
-  const r = svg.getBoundingClientRect(),
-    x = (ev.clientX - r.left) / Z,
-    y = (ev.clientY - r.top) / Z,
+  pendingArrow = null;
+  setStatus("");
+  const r = canvasSvg.getBoundingClientRect(),
+    x = (ev.clientX - r.left) / zoom,
+    y = (ev.clientY - r.top) / zoom,
     add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
-  box = { x0: x, y0: y, x1: x, y1: y, prev: add ? new Set(ms) : new Set() };
+  selectBox = { x0: x, y0: y, x1: x, y1: y, prev: add ? new Set(selectedIds) : new Set() };
   if (!add) {
-    ms = new Set();
-    sel = null;
+    selectedIds = new Set();
+    selectedId = null;
   }
-  insp();
+  showInspector();
   draw();
   ev.preventDefault();
 });
-let pdrag = null;
-const dropAt = (x, y) => {
+let portDrag = null;
+const dropTargetAt = (x, y) => {
   const e = document.elementFromPoint(x, y),
     g = e && e.closest && e.closest("#svg .nd");
-  return g && g.dataset.id != (pend && pend.f) ? g : null;
+  return g && g.dataset.id != (pendingArrow && pendingArrow.f) ? g : null;
 };
 addEventListener("pointermove", (ev) => {
-  const r = svg.getBoundingClientRect();
-  if (pdrag) {
-    if (!pdrag.mv && Math.hypot(ev.clientX - pdrag.sx, ev.clientY - pdrag.sy) < 6) return;
-    pdrag.mv = true;
-    let ln = svg.querySelector("#rub");
+  const r = canvasSvg.getBoundingClientRect();
+  if (portDrag) {
+    if (!portDrag.mv && Math.hypot(ev.clientX - portDrag.sx, ev.clientY - portDrag.sy) < 6) return;
+    portDrag.mv = true;
+    let ln = canvasSvg.querySelector("#rub");
     if (!ln) {
       ln = document.createElementNS("http://www.w3.org/2000/svg", "path");
       ln.id = "rub";
-      svg.append(ln);
+      canvasSvg.append(ln);
     }
     ln.setAttribute(
       "d",
-      `M${pdrag.px},${pdrag.py}L${(ev.clientX - r.left) / Z},${(ev.clientY - r.top) / Z}`,
+      `M${portDrag.px},${portDrag.py}L${(ev.clientX - r.left) / zoom},${(ev.clientY - r.top) / zoom}`,
     );
-    svg.querySelectorAll(".nd.drop").forEach((x) => x.classList.remove("drop"));
-    const g = dropAt(ev.clientX, ev.clientY);
+    canvasSvg.querySelectorAll(".nd.drop").forEach((x) => x.classList.remove("drop"));
+    const g = dropTargetAt(ev.clientX, ev.clientY);
     if (g) g.classList.add("drop");
     return;
   }
-  if (box) {
-    box.x1 = (ev.clientX - r.left) / Z;
-    box.y1 = (ev.clientY - r.top) / Z;
-    const a = Math.min(box.x0, box.x1),
-      b = Math.max(box.x0, box.x1),
-      c = Math.min(box.y0, box.y1),
-      d = Math.max(box.y0, box.y1);
-    ms = new Set(box.prev);
-    S.n.forEach((n) => {
-      if (n.x < b && n.x + W > a && n.y < d && n.y + hh(n) > c) ms.add(n.id);
+  if (selectBox) {
+    selectBox.x1 = (ev.clientX - r.left) / zoom;
+    selectBox.y1 = (ev.clientY - r.top) / zoom;
+    const a = Math.min(selectBox.x0, selectBox.x1),
+      b = Math.max(selectBox.x0, selectBox.x1),
+      c = Math.min(selectBox.y0, selectBox.y1),
+      d = Math.max(selectBox.y0, selectBox.y1);
+    selectedIds = new Set(selectBox.prev);
+    flow.n.forEach((n) => {
+      if (n.x < b && n.x + blockWidth > a && n.y < d && n.y + blockHeight(n) > c)
+        selectedIds.add(n.id);
     });
     draw();
     return;
   }
-  if (!drag) return;
-  let dx = Math.round(((ev.clientX - r.left) / Z - drag.ox) / 10) * 10 - drag.mx,
-    dy = Math.round(((ev.clientY - r.top) / Z - drag.oy) / 10) * 10 - drag.my;
-  dx = Math.max(dx, -Math.min(...drag.s.map((a) => a[1])));
-  dy = Math.max(dy, -Math.min(...drag.s.map((a) => a[2])));
-  drag.s.forEach(([m, x, y]) => {
+  if (!blockDrag) return;
+  let dx = Math.round(((ev.clientX - r.left) / zoom - blockDrag.ox) / 10) * 10 - blockDrag.mx,
+    dy = Math.round(((ev.clientY - r.top) / zoom - blockDrag.oy) / 10) * 10 - blockDrag.my;
+  dx = Math.max(dx, -Math.min(...blockDrag.s.map((a) => a[1])));
+  dy = Math.max(dy, -Math.min(...blockDrag.s.map((a) => a[2])));
+  blockDrag.s.forEach(([m, x, y]) => {
     m.x = x + dx;
     m.y = y + dy;
   });
   draw();
 });
 addEventListener("pointerup", (ev) => {
-  if (pdrag) {
-    const d = pdrag;
-    pdrag = null;
+  if (portDrag) {
+    const d = portDrag;
+    portDrag = null;
     if (d.mv) {
-      const g = dropAt(ev.clientX, ev.clientY);
-      if (g && pend) {
-        S.e = S.e.filter((e) => !(e.f == pend.f && e.p == pend.p));
-        S.e.push({ f: pend.f, p: pend.p, t: g.dataset.id });
-        st("");
-      } else st("Drop the arrow on a block to join them.");
-      pend = null;
+      const g = dropTargetAt(ev.clientX, ev.clientY);
+      if (g && pendingArrow) {
+        flow.e = flow.e.filter((e) => !(e.f == pendingArrow.f && e.p == pendingArrow.p));
+        flow.e.push({ f: pendingArrow.f, p: pendingArrow.p, t: g.dataset.id });
+        setStatus("");
+      } else setStatus("Drop the arrow on a block to join them.");
+      pendingArrow = null;
       draw();
     }
     return;
   }
-  drag = null;
-  if (box) {
-    box = null;
-    sel = ms.size == 1 ? [...ms][0] : null;
-    insp();
+  blockDrag = null;
+  if (selectBox) {
+    selectBox = null;
+    selectedId = selectedIds.size == 1 ? [...selectedIds][0] : null;
+    showInspector();
     draw();
   }
 });
@@ -1544,19 +1572,19 @@ addEventListener("keydown", (ev) => {
   }
   if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
   if (ev.key == "Escape") {
-    pend = null;
-    ms = new Set();
-    sel = null;
-    st("");
-    insp();
+    pendingArrow = null;
+    selectedIds = new Set();
+    selectedId = null;
+    setStatus("");
+    showInspector();
     draw();
   }
-  if ((ev.key == "Delete" || ev.key == "Backspace") && ms.size) delSel();
+  if ((ev.key == "Delete" || ev.key == "Backspace") && selectedIds.size) deleteSelected();
   if ((ev.ctrlKey || ev.metaKey) && ev.key == "a") {
     ev.preventDefault();
-    ms = new Set(S.n.map((n) => n.id));
-    sel = null;
-    insp();
+    selectedIds = new Set(flow.n.map((n) => n.id));
+    selectedId = null;
+    showInspector();
     draw();
   }
 });

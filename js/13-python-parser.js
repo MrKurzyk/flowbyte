@@ -1,27 +1,27 @@
 /* FlowByte: GCSE Python: the tokenizer and parser. */
 
 /* ================= GCSE Python mode ================= */
-class PyF {
+class PyFloat {
   constructor(v) {
     this.v = v;
   }
 }
-class PyErr extends Error {
+class PyError extends Error {
   constructor(t, m, ln) {
     super(m);
     this.t = t;
     this.ln = ln;
   }
 }
-const mkT = (a) => ((a.tup = true), a);
-class PyD {
+const makeTuple = (a) => ((a.tup = true), a);
+class PyDict {
   constructor() {
     this.m = new Map();
   }
   static key(k) {
-    if ((Array.isArray(k) && !k.tup) || k instanceof PyD)
-      throw new PyErr("TypeError", `unhashable type: '${tn(k)}'`);
-    return k instanceof PyF
+    if ((Array.isArray(k) && !k.tup) || k instanceof PyDict)
+      throw new PyError("TypeError", `unhashable type: '${typeName(k)}'`);
+    return k instanceof PyFloat
       ? Number.isInteger(k.v)
         ? "n:" + k.v
         : "f:" + k.v
@@ -29,24 +29,24 @@ class PyD {
         ? "n:" + k
         : typeof k == "boolean"
           ? "n:" + +k
-          : typeof k + ":" + prep(k);
+          : typeof k + ":" + pyRepr(k);
   }
   get(k) {
-    const e = this.m.get(PyD.key(k));
-    if (!e) throw new PyErr("KeyError", prep(k));
+    const e = this.m.get(PyDict.key(k));
+    if (!e) throw new PyError("KeyError", pyRepr(k));
     return e[1];
   }
   has(k) {
-    return this.m.has(PyD.key(k));
+    return this.m.has(PyDict.key(k));
   }
   set(k, v) {
-    const kk = PyD.key(k),
+    const kk = PyDict.key(k),
       e = this.m.get(kk);
     if (e) e[1] = v;
     else this.m.set(kk, [k, v]);
   }
   del(k) {
-    if (!this.m.delete(PyD.key(k))) throw new PyErr("KeyError", prep(k));
+    if (!this.m.delete(PyDict.key(k))) throw new PyError("KeyError", pyRepr(k));
   }
   keys() {
     return [...this.m.values()].map((e) => e[0]);
@@ -55,13 +55,13 @@ class PyD {
     return [...this.m.values()].map((e) => e[1]);
   }
   items() {
-    return [...this.m.values()].map((e) => mkT([e[0], e[1]]));
+    return [...this.m.values()].map((e) => makeTuple([e[0], e[1]]));
   }
   get size() {
     return this.m.size;
   }
 }
-const PKW = new Set([
+const PY_KEYWORDS = new Set([
   "if",
   "elif",
   "else",
@@ -84,7 +84,7 @@ const PKW = new Set([
   "from",
   "is",
 ]);
-const UNS = {
+const UNSUPPORTED = {
   class: "classes aren't supported yet",
   try: "try/except isn't supported yet",
   except: "try/except isn't supported yet",
@@ -97,7 +97,7 @@ const UNS = {
   await: "async code isn't supported yet",
   nonlocal: "'nonlocal' isn't supported yet",
 };
-function pyTok(src) {
+function tokenizePython(src) {
   src = src
     .replace(/\r\n?/g, "\n")
     .replace(/[\u00a0\u2007\u202f]/g, " ")
@@ -117,14 +117,16 @@ function pyTok(src) {
     i += tri ? 3 : 1;
     let v = "";
     for (;;) {
-      if (i >= n) throw new PyErr("SyntaxError", "this string is missing its closing quote", line);
+      if (i >= n)
+        throw new PyError("SyntaxError", "this string is missing its closing quote", line);
       if (tri ? src.startsWith(q + q + q, i) : src[i] == q) {
         i += tri ? 3 : 1;
         break;
       }
       const c = src[i];
       if (c == "\n") {
-        if (!tri) throw new PyErr("SyntaxError", "this string is missing its closing quote", line);
+        if (!tri)
+          throw new PyError("SyntaxError", "this string is missing its closing quote", line);
         line++;
         v += c;
         i++;
@@ -188,7 +190,7 @@ function pyTok(src) {
           push("DEDENT", "", j, j);
         }
         if (c != ind[ind.length - 1])
-          throw new PyErr(
+          throw new PyError(
             "IndentationError",
             "this line's indentation doesn't match any line above it",
             line,
@@ -238,7 +240,7 @@ function pyTok(src) {
         push(fl.includes("f") ? "fstr" : "str", r.v, s0, i, l0);
         continue;
       }
-      push(PKW.has(m) ? "kw" : "name", m, i, i + m.length);
+      push(PY_KEYWORDS.has(m) ? "kw" : "name", m, i, i + m.length);
       i += m.length;
       continue;
     }
@@ -253,9 +255,9 @@ function pyTok(src) {
         (o) => src.startsWith(o, i),
       ) || ch;
     if (op.length == 1 && "&|^~@".includes(op))
-      throw new PyErr("NotSupported", `the '${op}' operator isn't supported yet`, line);
+      throw new PyError("NotSupported", `the '${op}' operator isn't supported yet`, line);
     if (op.length == 1 && !"+-*/%<>=()[]{},:.;".includes(op))
-      throw new PyErr("SyntaxError", `Python doesn't understand the character '${ch}'`, line);
+      throw new PyError("SyntaxError", `Python doesn't understand the character '${ch}'`, line);
     if ("([{".includes(op)) depth++;
     if (")]}".includes(op)) depth = Math.max(0, depth - 1);
     push("op", op, i, i + op.length);
@@ -269,8 +271,8 @@ function pyTok(src) {
   push("EOF", "", n, n);
   return T;
 }
-function pyParse(src, mode, lnOff) {
-  const T = pyTok(src);
+function parsePython(src, mode, lnOff) {
+  const T = tokenizePython(src);
   if (lnOff) T.forEach((t) => (t.ln += lnOff));
   let p = 0;
   const pk = () => T[p],
@@ -280,10 +282,10 @@ function pyParse(src, mode, lnOff) {
     isOp = (v) => is("op", v),
     isKw = (v) => is("kw", v);
   const err = (m, tk = T[p]) => {
-    throw new PyErr("SyntaxError", m, tk.ln);
+    throw new PyError("SyntaxError", m, tk.ln);
   };
   const uns = (m, tk = T[p]) => {
-    throw new PyErr("NotSupported", m, tk.ln);
+    throw new PyError("NotSupported", m, tk.ln);
   };
   const want = (t, v, m) => {
     if (!is(t, v)) err(m || (v ? `expected '${v}' here` : "something is missing here"));
@@ -363,10 +365,10 @@ function pyParse(src, mode, lnOff) {
     }
     if (
       is("name") &&
-      UNS[s.v] &&
+      UNSUPPORTED[s.v] &&
       !(T[p + 1].t == "op" && ["=", "(", ".", "[", "+=", "-=", ","].includes(T[p + 1].v))
     )
-      uns(UNS[s.v]);
+      uns(UNSUPPORTED[s.v]);
     if (isKw("if")) return [ifs()];
     if (isKw("while")) {
       nx();
@@ -590,7 +592,7 @@ function pyParse(src, mode, lnOff) {
   }
   function expr() {
     const s = pk();
-    if (is("name", "lambda")) uns(UNS.lambda);
+    if (is("name", "lambda")) uns(UNSUPPORTED.lambda);
     const e = orE();
     if (isKw("if")) {
       nx();
@@ -773,7 +775,7 @@ function pyParse(src, mode, lnOff) {
       return plain ? fin({ k: "str", v: parts.join("") }, s) : fin({ k: "fstr", parts }, s);
     }
     if (is("name")) {
-      if (s.v == "lambda") uns(UNS.lambda);
+      if (s.v == "lambda") uns(UNSUPPORTED.lambda);
       nx();
       return fin({ k: "name", id: s.v }, s);
     }
@@ -897,7 +899,7 @@ function pyParse(src, mode, lnOff) {
             d--;
           }
         }
-        if (j >= raw.length) throw new PyErr("SyntaxError", "this f-string is missing a '}'", ln);
+        if (j >= raw.length) throw new PyError("SyntaxError", "this f-string is missing a '}'", ln);
         let inner = raw.slice(i + 1, j),
           spec = "",
           dd = 0,
@@ -918,7 +920,7 @@ function pyParse(src, mode, lnOff) {
           }
         }
         inner = inner.replace(/![rsa]\s*$/, "");
-        out.push({ e: pyParse(inner, "expr", ln - 1), spec });
+        out.push({ e: parsePython(inner, "expr", ln - 1), spec });
         i = j + 1;
         continue;
       }

@@ -1,6 +1,6 @@
 /* FlowByte: Challenge text (Main and Bonus) and the challenges panel, plus fitting the side panel. */
 
-const CH = {
+const MAIN_CHALLENGES = {
   cross: [
     {
       t: "Green for go",
@@ -245,7 +245,7 @@ const CH = {
     },
   ],
 };
-const CHB = {
+const BONUS_CHALLENGES = {
   cross: [
     {
       t: "FlashGreenMan",
@@ -350,46 +350,46 @@ const CHB = {
     },
   ],
 };
-const chKey = () => "flowlab-ch-" + S.m,
-  CHD = {},
-  chGet = () => (CHD[chKey()] || []).slice(),
-  chSet = (a) => {
-    CHD[chKey()] = a.slice();
+const challengeKey = () => "flowlab-ch-" + flow.m,
+  challengeDone = {},
+  getChallengeDone = () => (challengeDone[challengeKey()] || []).slice(),
+  setChallengeDone = (a) => {
+    challengeDone[challengeKey()] = a.slice();
   };
-let chFor = null,
-  chTab = 0,
-  chSel = null,
-  chRes = {};
-function chRender() {
-  const L = CH[S.m],
-    B = CHB[S.m] || [],
-    G = BUGS[S.m] || [],
+let challengeMimic = null,
+  challengeTab = 0,
+  challengeSelected = null,
+  challengeResults = {};
+function renderChallenges() {
+  const L = MAIN_CHALLENGES[flow.m],
+    B = BONUS_CHALLENGES[flow.m] || [],
+    G = BUG_CHALLENGES[flow.m] || [],
     b = $("#chbox");
   b.hidden = !L;
   layoutAside();
   if (!L) return;
-  const dn = chGet(),
+  const dn = getChallengeDone(),
     n = L.length,
     nb = B.length;
-  taskLoad(S.m);
-  if (chFor !== S.m) {
-    chFor = S.m;
-    chTab = L.every((_, i) => dn[i]) && nb ? 1 : 0;
-    chSel = null;
+  taskLoad(flow.m);
+  if (challengeMimic !== flow.m) {
+    challengeMimic = flow.m;
+    challengeTab = L.every((_, i) => dn[i]) && nb ? 1 : 0;
+    challengeSelected = null;
   }
-  const list = [L, B, G][chTab] || L,
-    off = [0, n, n + nb][chTab] || 0;
-  if (chSel == null || chSel >= list.length) {
+  const list = [L, B, G][challengeTab] || L,
+    off = [0, n, n + nb][challengeTab] || 0;
+  if (challengeSelected == null || challengeSelected >= list.length) {
     const c = list.findIndex((_, i) => !dn[off + i]);
-    chSel = c < 0 ? list.length - 1 : c;
+    challengeSelected = c < 0 ? list.length - 1 : c;
   }
   const cnt = (a, o) => a.filter((_, i) => dn[o + i]).length,
-    c = list[chSel],
-    gi = off + chSel,
-    pre = ["", "B", "F"][chTab],
-    isBug = chTab == 2;
+    c = list[challengeSelected],
+    gi = off + challengeSelected,
+    pre = ["", "B", "F"][challengeTab],
+    isBug = challengeTab == 2;
   const tab = (t, l, k) =>
-    `<button role="tab" aria-selected="${chTab == t}" class="${chTab == t ? "on" : ""}" data-ct="${t}">${l} <span>${k}</span></button>`;
+    `<button role="tab" aria-selected="${challengeTab == t}" class="${challengeTab == t ? "on" : ""}" data-ct="${t}">${l} <span>${k}</span></button>`;
   $("#chtabs").innerHTML =
     tab(0, "Main", cnt(L, 0) ? cnt(L, 0) + "✓" : "") +
     (nb ? tab(1, "Bonus", cnt(B, n) ? cnt(B, n) + "✓" : "") : "") +
@@ -402,29 +402,31 @@ function chRender() {
           : "Challenge " + (gi + 1),
     tt = (gi) => ((gi >= n + nb ? G[gi - n - nb] : gi >= n ? B[gi - n] : L[gi]) || {}).t || "";
   const hasNext =
-    chSel < list.length - 1 || (chTab == 0 && (nb || G.length)) || (chTab == 1 && G.length);
+    challengeSelected < list.length - 1 ||
+    (challengeTab == 0 && (nb || G.length)) ||
+    (challengeTab == 1 && G.length);
   $("#chl").innerHTML =
-    (TASK && (TASK.msg || TASK.gi >= 0)
-      ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${TASK.msg ? esc(TASK.msg) : ""}${TASK.gi >= 0 ? (TASK.msg ? " " : "") + tname(TASK.gi) + ": " + esc(tt(TASK.gi)) : ""}</p>`
+    (currentTask && (currentTask.msg || currentTask.gi >= 0)
+      ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${currentTask.msg ? escapeHtml(currentTask.msg) : ""}${currentTask.gi >= 0 ? (currentTask.msg ? " " : "") + tname(currentTask.gi) + ": " + escapeHtml(tt(currentTask.gi)) : ""}</p>`
       : "") +
-    `<div class="chs">${list.map((_, i) => `<button class="chc${dn[off + i] ? " dn" : ""}${i == chSel ? " sel" : ""}${TASK && TASK.gi == off + i ? " tk" : ""}" data-cs="${i}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][chTab]} ${i + 1}${dn[off + i] ? ", done" : ""}" aria-current="${i == chSel}">${dn[off + i] ? "✓" : pre + (i + 1)}</button>`).join("")}${chTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
-    `<div class="chcard${chTab == 1 ? " bon" : isBug ? " bug" : ""}${dn[gi] ? " dn" : ""}"><div class="cth"><b>${pre}${chSel + 1}. ${esc(c.t)}</b>${chTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${chSel + 1} of ${n}">${"★".repeat(chSel + 1)}</span>`}</div><p>${esc(c.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${esc(c.h)}</p>${chRes[S.m + gi] ? `<p class="chr ${chRes[S.m + gi].ok ? "ok" : "no"}" role="status">${chRes[S.m + gi].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + esc(chRes[S.m + gi].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd${dn[gi] ? " on" : ""}" title="Test your flowchart on this challenge">${dn[gi] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
+    `<div class="chs">${list.map((_, i) => `<button class="chc${dn[off + i] ? " dn" : ""}${i == challengeSelected ? " sel" : ""}${currentTask && currentTask.gi == off + i ? " tk" : ""}" data-cs="${i}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][challengeTab]} ${i + 1}${dn[off + i] ? ", done" : ""}" aria-current="${i == challengeSelected}">${dn[off + i] ? "✓" : pre + (i + 1)}</button>`).join("")}${challengeTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
+    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${dn[gi] ? " dn" : ""}"><div class="cth"><b>${pre}${challengeSelected + 1}. ${escapeHtml(c.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${n}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(c.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(c.h)}</p>${challengeResults[flow.m + gi] ? `<p class="chr ${challengeResults[flow.m + gi].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + gi].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + gi].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd${dn[gi] ? " on" : ""}" title="Test your flowchart on this challenge">${dn[gi] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
   const el = $("#chl");
   $("#chtabs")
     .querySelectorAll("[data-ct]")
     .forEach(
       (x) =>
         (x.onclick = () => {
-          chTab = +x.dataset.ct;
-          chSel = null;
-          chRender();
+          challengeTab = +x.dataset.ct;
+          challengeSelected = null;
+          renderChallenges();
         }),
     );
   el.querySelectorAll("[data-cs]").forEach(
     (x) =>
       (x.onclick = () => {
-        chSel = +x.dataset.cs;
-        chRender();
+        challengeSelected = +x.dataset.cs;
+        renderChallenges();
       }),
   );
   el.querySelector(".chhb").onclick = (e) => {
@@ -439,15 +441,15 @@ function chRender() {
     const lb = el.querySelector(".chlb");
     if (lb)
       lb.onclick = () => {
-        loadSol(c.b);
-        st("Broken flowchart loaded. Run it to see what goes wrong, then fix it.");
+        loadSolution(c.b);
+        setStatus("Broken flowchart loaded. Run it to see what goes wrong, then fix it.");
       };
   }
   {
     const ta = el.querySelector(".chta");
     if (ta)
       ta.onclick = () => {
-        if (teachOK) return loadAnswer(gi);
+        if (teacherUnlocked) return loadAnswer(gi);
         if (el.querySelector(".tcode")) return;
         const f = document.createElement("form");
         f.className = "tcode";
@@ -457,14 +459,14 @@ function chRender() {
         i.focus();
         f.onsubmit = (e) => {
           e.preventDefault();
-          if (tHash(i.value) == TCODE) {
-            teachOK = true;
+          if (hashCode(i.value) == TEACHER_CODE_HASH) {
+            teacherUnlocked = true;
             f.remove();
             loadAnswer(gi);
           } else {
             i.value = "";
             i.placeholder = "Wrong code, try again";
-            st("That teacher code isn’t right.");
+            setStatus("That teacher code isn’t right.");
           }
         };
       };
@@ -473,42 +475,42 @@ function chRender() {
     const tx = el.querySelector(".tskx");
     if (tx)
       tx.onclick = () => {
-        delete TASKS[S.m];
-        TASK = null;
-        chRender();
+        delete TASKS[flow.m];
+        currentTask = null;
+        renderChallenges();
       };
   }
   {
     const nbt = el.querySelector(".chn");
     if (nbt)
       nbt.onclick = () => {
-        if (chSel < list.length - 1) chSel++;
+        if (challengeSelected < list.length - 1) challengeSelected++;
         else {
-          chTab = chTab == 0 && nb ? 1 : 2;
-          chSel = null;
+          challengeTab = challengeTab == 0 && nb ? 1 : 2;
+          challengeSelected = null;
         }
-        chRender();
+        renderChallenges();
       };
   }
   el.querySelector(".chd").onclick = () => {
     halt();
-    out = {};
+    liveOutputs = {};
     paint();
     const r = checkChallenge(gi);
-    chRes[S.m + gi] = r;
-    const a = chGet();
+    challengeResults[flow.m + gi] = r;
+    const a = getChallengeDone();
     if (r.ok && !a[gi]) {
       a[gi] = true;
-      chSet(a);
+      setChallengeDone(a);
     }
-    st(
+    setStatus(
       r.ok
         ? isBug
           ? "Bug fixed!"
           : "Challenge passed!"
         : "Not quite yet. Read the message in the challenge box.",
     );
-    chRender();
+    renderChallenges();
   };
   fitAside();
 }
@@ -532,7 +534,8 @@ function fitAside0() {
     v = $("#mimic svg");
   if (!a || !v) return;
   v.style.maxHeight = "";
-  if (fl || GC || innerWidth <= 860 || document.body.classList.contains("home")) return;
+  if (mimicFloating || isGcse || innerWidth <= 860 || document.body.classList.contains("home"))
+    return;
   const o = a.scrollHeight - a.clientHeight;
   if (o > 0) v.style.maxHeight = Math.max(150, v.getBoundingClientRect().height - o - 1) + "px";
 }
@@ -540,6 +543,6 @@ addEventListener("resize", () => fitAside());
 function layoutAside() {
   document.body.classList.toggle(
     "asideEmpty",
-    !!fl && !GC && $("#vbox").hidden && $("#chbox").hidden,
+    !!mimicFloating && !isGcse && $("#vbox").hidden && $("#chbox").hidden,
   );
 }

@@ -3,13 +3,13 @@
 /* mimic */
 function mimicDraw() {
   histSched();
-  const m = S.mm,
+  const m = flow.mm,
     L =
       m.lamps
         .map((l, i) =>
-          l.ic && ICN[l.ic]
+          l.ic && LAMP_ICONS[l.ic]
             ? lampIcon(l, i)
-            : `<circle class="ls" data-o="${l.o}" data-li="${i}" cx="${l.x}" cy="${l.y}" r="${l.r}" fill="${l.c}"${cm && sl == i ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/>`,
+            : `<circle class="ls" data-o="${l.o}" data-li="${i}" cx="${l.x}" cy="${l.y}" r="${l.r}" fill="${l.c}"${customiseMode && selectedLamp == i ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/>`,
         )
         .join("") +
       m.inps
@@ -19,11 +19,11 @@ function mimicDraw() {
             : `<circle class="inp" data-i="${i.k}" data-ii="${ix}" cx="${i.x ?? 20 + ix * 30}" cy="${i.y ?? 196}" r="${i.r ?? 7}" stroke="#fff" stroke-width="1.5"/>`,
         )
         .join(""),
-    T = lblOn
+    T = showLabels
       ? m.lamps
           .map(
             (l) =>
-              `<text class="lt" data-o="${l.o}" data-lc="${l.c}" x="${l.x + ((l.sd ? l.sd == "l" : l.x > 130) ? -1 : 1) * (l.r + 3)}" y="${l.y + 3}" text-anchor="${(l.sd ? l.sd == "l" : l.x > 130) ? "end" : "start"}">${esc(l.lb || l.o)}</text>`,
+              `<text class="lt" data-o="${l.o}" data-lc="${l.c}" x="${l.x + ((l.sd ? l.sd == "l" : l.x > 130) ? -1 : 1) * (l.r + 3)}" y="${l.y + 3}" text-anchor="${(l.sd ? l.sd == "l" : l.x > 130) ? "end" : "start"}">${escapeHtml(l.lb || l.o)}</text>`,
           )
           .join("") +
         m.inps
@@ -32,12 +32,12 @@ function mimicDraw() {
               y = i.y ?? 196,
               r = i.r ?? 7,
               Ls = i.sd ? i.sd == "l" : x > 130;
-            return `<text class="lt" data-i="${i.k}" x="${x + (Ls ? -1 : 1) * (r + 3)}" y="${y + 3}" text-anchor="${Ls ? "end" : "start"}">${esc(i.k)}</text>`;
+            return `<text class="lt" data-i="${i.k}" x="${x + (Ls ? -1 : 1) * (r + 3)}" y="${y + 3}" text-anchor="${Ls ? "end" : "start"}">${escapeHtml(i.k)}</text>`;
           })
           .join("")
       : "";
   $("#mimic").innerHTML =
-    `<svg viewBox="0 0 260 210" role="img" aria-label="${esc(m.name)} mimic"${cm ? ' class="cm"' : ""}>${bgOf(S.m)}${m.img ? `<image href="${m.img}" width="260" height="210" preserveAspectRatio="xMidYMid slice"/>` : ""}${L}${T}</svg>`;
+    `<svg viewBox="0 0 260 210" role="img" aria-label="${escapeHtml(m.name)} mimic"${customiseMode ? ' class="cm"' : ""}>${mimicBackground(flow.m)}${m.img ? `<image href="${m.img}" width="260" height="210" preserveAspectRatio="xMidYMid slice"/>` : ""}${L}${T}</svg>`;
   $("#mimic")
     .querySelectorAll("text.lt")
     .forEach((t) => {
@@ -58,98 +58,98 @@ function mimicDraw() {
   fitAside();
 }
 function mimicSetup() {
-  $("#mm").value = S.m;
-  if ($("#mm").selectedOptions[0]) $("#mm").selectedOptions[0].textContent = S.mm.name;
-  $("#mt").textContent = S.mm.name;
+  $("#mm").value = flow.m;
+  if ($("#mm").selectedOptions[0]) $("#mm").selectedOptions[0].textContent = flow.mm.name;
+  $("#mt").textContent = flow.mm.name;
   mimicDraw();
-  S.mm.inps.forEach((i) => {
-    if (i.an && typeof inp[i.k] != "number") inp[i.k] = i.v;
+  flow.mm.inps.forEach((i) => {
+    if (i.an && typeof liveInputs[i.k] != "number") liveInputs[i.k] = i.v;
   });
-  $("#ins").innerHTML = S.mm.inps
+  $("#ins").innerHTML = flow.mm.inps
     .filter((i) => !i.auto)
     .map((i) =>
       i.an
-        ? `<label class="anl">${esc(i.l)}<input type="range" data-an="${esc(i.k)}" min="${i.min}" max="${i.max}" step="${i.max - i.min > 20 ? 1 : 0.1}" value="${inp[i.k]}" aria-label="${esc(i.l)}"><b data-rv="${esc(i.k)}"></b></label>`
-        : `<button data-in="${esc(i.k)}">${esc(i.l)}</button>`,
+        ? `<label class="anl">${escapeHtml(i.l)}<input type="range" data-an="${escapeHtml(i.k)}" min="${i.min}" max="${i.max}" step="${i.max - i.min > 20 ? 1 : 0.1}" value="${liveInputs[i.k]}" aria-label="${escapeHtml(i.l)}"><b data-rv="${escapeHtml(i.k)}"></b></label>`
+        : `<button data-in="${escapeHtml(i.k)}">${escapeHtml(i.l)}</button>`,
     )
     .join("");
   document.querySelectorAll("#ins [data-an]").forEach(
     (r) =>
       (r.oninput = () => {
-        inp[r.dataset.an] = +r.value;
+        liveInputs[r.dataset.an] = +r.value;
         paint();
       }),
   );
   {
-    const dd = D[S.m];
+    const dd = MIMICS[flow.m];
     if (dd && dd.init) dd.init();
   }
   document.querySelectorAll("[data-in]").forEach(
     (b) =>
       (b.onclick = () => {
         const k = b.dataset.in;
-        inp[k] = M().mom.includes(k) ? true : !inp[k];
+        liveInputs[k] = currentMimic().mom.includes(k) ? true : !liveInputs[k];
         paint();
       }),
   );
   paint();
-  chRender();
+  renderChallenges();
 }
 function horn() {}
 $("#lbl").onchange = (e) => {
-  lblOn = e.target.checked;
-  $("#lgd").classList.toggle("on", lblOn);
+  showLabels = e.target.checked;
+  $("#lgd").classList.toggle("on", showLabels);
   mimicDraw();
 };
-let fl = false,
-  fd = null,
-  rd = null,
-  gd = false;
-const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+let mimicFloating = false,
+  floatDrag = null,
+  resizeRight = null,
+  gripDragging = false;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function popToggle() {
   const b = $("#mbox");
-  if (!fl) {
+  if (!mimicFloating) {
     const r = b.getBoundingClientRect();
-    b.style.left = cl(r.left, 8, innerWidth - 260) + "px";
-    b.style.top = cl(r.top, 8, innerHeight - 120) + "px";
-    b.style.setProperty("--fw", cl(r.width, 240, innerWidth - 16) + "px");
+    b.style.left = clamp(r.left, 8, innerWidth - 260) + "px";
+    b.style.top = clamp(r.top, 8, innerHeight - 120) + "px";
+    b.style.setProperty("--fw", clamp(r.width, 240, innerWidth - 16) + "px");
   } else {
     b.style.left = b.style.top = "";
     b.style.removeProperty("--fw");
   }
-  fl = !fl;
-  b.classList.toggle("float", fl);
-  $("#rz").hidden = !fl;
-  $("#rzl").hidden = !fl;
-  $("#pop").textContent = fl ? "Dock" : "Pop out";
+  mimicFloating = !mimicFloating;
+  b.classList.toggle("float", mimicFloating);
+  $("#rz").hidden = !mimicFloating;
+  $("#rzl").hidden = !mimicFloating;
+  $("#pop").textContent = mimicFloating ? "Dock" : "Pop out";
   mimicDraw();
   layoutAside();
 }
 $("#pop").onclick = popToggle;
 $("#mbox").addEventListener("pointerdown", (ev) => {
-  if (!fl) return;
+  if (!mimicFloating) return;
   const b = $("#mbox");
   if (ev.target.closest("#rz")) {
-    rd = { x: ev.clientX, w: b.offsetWidth };
+    resizeRight = { x: ev.clientX, w: b.offsetWidth };
     ev.preventDefault();
   } else if (ev.target.closest("#rzl")) {
-    rl = { x: ev.clientX, w: b.offsetWidth, l: b.offsetLeft };
+    resizeLeft = { x: ev.clientX, w: b.offsetWidth, l: b.offsetLeft };
     ev.preventDefault();
   } else if (ev.target.closest(".mh") && !ev.target.closest("button")) {
     const r = b.getBoundingClientRect();
-    fd = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+    floatDrag = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
     ev.preventDefault();
   }
 });
 $("#gut").addEventListener("pointerdown", (ev) => {
-  gd = true;
+  gripDragging = true;
   ev.preventDefault();
 });
 $("#gut").addEventListener("keydown", (ev) => {
   if (ev.key == "ArrowLeft" || ev.key == "ArrowRight") {
     $("main").style.setProperty(
       "--aw",
-      cl(
+      clamp(
         $("aside").offsetWidth + (ev.key == "ArrowLeft" ? 20 : -20),
         240,
         Math.min(760, innerWidth * 0.7),
@@ -160,87 +160,89 @@ $("#gut").addEventListener("keydown", (ev) => {
 });
 addEventListener("pointermove", (ev) => {
   const b = $("#mbox");
-  if (fd) {
-    b.style.left = cl(ev.clientX - fd.dx, 0, innerWidth - 80) + "px";
-    b.style.top = cl(ev.clientY - fd.dy, 0, innerHeight - 40) + "px";
+  if (floatDrag) {
+    b.style.left = clamp(ev.clientX - floatDrag.dx, 0, innerWidth - 80) + "px";
+    b.style.top = clamp(ev.clientY - floatDrag.dy, 0, innerHeight - 40) + "px";
   }
-  if (rd)
+  if (resizeRight)
     b.style.setProperty(
       "--fw",
-      cl(rd.w + ev.clientX - rd.x, 240, innerWidth - b.offsetLeft - 4) + "px",
+      clamp(resizeRight.w + ev.clientX - resizeRight.x, 240, innerWidth - b.offsetLeft - 4) + "px",
     );
-  if (rl) {
-    const w = cl(rl.w - (ev.clientX - rl.x), 240, rl.l + rl.w);
+  if (resizeLeft) {
+    const w = clamp(resizeLeft.w - (ev.clientX - resizeLeft.x), 240, resizeLeft.l + resizeLeft.w);
     b.style.setProperty("--fw", w + "px");
-    b.style.left = rl.l + rl.w - w + "px";
+    b.style.left = resizeLeft.l + resizeLeft.w - w + "px";
   }
-  if (gd)
+  if (gripDragging)
     $("main").style.setProperty(
       "--aw",
-      cl(innerWidth - 12 - ev.clientX - 5, 240, Math.min(760, innerWidth * 0.7)) + "px",
+      clamp(innerWidth - 12 - ev.clientX - 5, 240, Math.min(760, innerWidth * 0.7)) + "px",
     );
 });
-let rl = null;
+let resizeLeft = null;
 addEventListener("pointerup", () => {
-  fd = rd = rl = null;
-  gd = false;
+  floatDrag = resizeRight = resizeLeft = null;
+  gripDragging = false;
 });
 $("#mimic").addEventListener("pointerdown", (ev) => {
   const q = ev.target.closest("circle[data-i]");
-  if (q && !S.mm.inps.some((i) => i.k == q.dataset.i && (i.an || i.auto))) {
+  if (q && !flow.mm.inps.some((i) => i.k == q.dataset.i && (i.an || i.auto))) {
     const k = q.dataset.i;
-    inp[k] = M().mom.includes(k) ? true : !inp[k];
+    liveInputs[k] = currentMimic().mom.includes(k) ? true : !liveInputs[k];
     paint();
   }
 });
-let ss = null,
-  sdrag = null,
-  di = null;
-const col = (c, d) => (/^#[0-9a-fA-F]{3,8}$/.test(c || "") ? c : d),
-  num = (v, d) => (v !== "" && v != null && isFinite(+v) ? +v : d),
-  nm = (v) =>
+let lampSnapshot = null,
+  sensorDrag = null,
+  dragInputIndex = null;
+const safeColour = (c, d) => (/^#[0-9a-fA-F]{3,8}$/.test(c || "") ? c : d),
+  safeNumber = (v, d) => (v !== "" && v != null && isFinite(+v) ? +v : d),
+  safeName = (v) =>
     String(v || "")
       .replace(/\W/g, "")
       .slice(0, 24);
 function cleanMM(mm, base) {
-  const f = mmOf(base);
+  const f = mimicModel(base);
   if (!mm || typeof mm != "object") return f;
   return {
-    ver: num(mm.ver, 0),
+    ver: safeNumber(mm.ver, 0),
     name: String(mm.name || f.name).slice(0, 60),
     lamps: (Array.isArray(mm.lamps) ? mm.lamps : f.lamps)
-      .filter((l) => l && nm(l.o))
+      .filter((l) => l && safeName(l.o))
       .slice(0, 60)
       .map((l) => ({
-        o: nm(l.o),
-        x: num(l.x, 130),
-        y: num(l.y, 100),
-        r: cl(num(l.r, 9), 2, 30),
-        c: col(l.c, "#30c46b"),
+        o: safeName(l.o),
+        x: safeNumber(l.x, 130),
+        y: safeNumber(l.y, 100),
+        r: clamp(safeNumber(l.r, 9), 2, 30),
+        c: safeColour(l.c, "#30c46b"),
         lb: String(l.lb || "").slice(0, 40),
-        ic: ICN[l.ic] ? l.ic : "",
+        ic: LAMP_ICONS[l.ic] ? l.ic : "",
         sd: l.sd == "l" || l.sd == "r" ? l.sd : "",
       })),
     inps: (Array.isArray(mm.inps) ? mm.inps : f.inps)
-      .filter((i) => i && nm(i.k))
+      .filter((i) => i && safeName(i.k))
       .slice(0, 30)
       .map((i) => ({
-        k: nm(i.k),
+        k: safeName(i.k),
         l: String(i.l || i.k).slice(0, 40),
         mom: !!i.mom,
-        ...(i.x != null ? { x: num(i.x, 20), y: num(i.y, 196), r: cl(num(i.r, 7), 2, 30) } : {}),
+        ...(i.x != null
+          ? { x: safeNumber(i.x, 20), y: safeNumber(i.y, 196), r: clamp(safeNumber(i.r, 7), 2, 30) }
+          : {}),
         ...(i.bg ? { bg: 1 } : {}),
         ...(i.sd == "l" || i.sd == "r" ? { sd: i.sd } : {}),
         ...(i.auto ? { auto: 1 } : {}),
         ...(i.an
           ? (() => {
-              const mn = num(i.min, 0),
-                mx = Math.max(mn + 1, num(i.max, 100));
+              const mn = safeNumber(i.min, 0),
+                mx = Math.max(mn + 1, safeNumber(i.max, 100));
               return {
                 an: 1,
                 min: mn,
                 max: mx,
-                v: cl(num(i.v, mn), mn, mx),
+                v: clamp(safeNumber(i.v, mn), mn, mx),
                 u: String(i.u || "").slice(0, 6),
               };
             })()
@@ -248,7 +250,7 @@ function cleanMM(mm, base) {
       })),
     latch: Object.fromEntries(
       Object.entries(mm.latch && typeof mm.latch == "object" ? mm.latch : {})
-        .map(([a, b]) => [nm(a), nm(b)])
+        .map(([a, b]) => [safeName(a), safeName(b)])
         .filter(([a, b]) => a && b),
     ),
     sh: [],
@@ -259,16 +261,16 @@ function cleanMM(mm, base) {
         : "",
   };
 }
-const DLP = Promise.resolve(null);
+const DONE_PROMISE = Promise.resolve(null);
 function paint() {
   horn();
-  const AN = new Set(S.mm.inps.filter((i) => i.an).map((i) => i.k));
+  const AN = new Set(flow.mm.inps.filter((i) => i.an).map((i) => i.k));
   document
     .querySelectorAll("#mimic [data-o]")
-    .forEach((e) => e.classList.toggle("on", !!out[e.dataset.o]));
+    .forEach((e) => e.classList.toggle("on", !!liveOutputs[e.dataset.o]));
   document.querySelectorAll("#mimic [data-i],#ins [data-in]").forEach((e) => {
     const k = e.dataset.i || e.dataset.in;
-    e.classList.toggle("on", !AN.has(k) && !!inp[k]);
+    e.classList.toggle("on", !AN.has(k) && !!liveInputs[k]);
   });
   document
     .querySelectorAll(
@@ -276,9 +278,9 @@ function paint() {
     )
     .forEach((e) => {
       const k = e.dataset.lv || e.dataset.op || e.dataset.rd || e.dataset.an || e.dataset.rv,
-        i = S.mm.inps.find((q) => q.k == k);
+        i = flow.mm.inps.find((q) => q.k == k);
       if (!i || !i.an) return;
-      const v = +(inp[k] ?? i.v),
+      const v = +(liveInputs[k] ?? i.v),
         f = Math.max(0, Math.min(1, (v - i.min) / (i.max - i.min || 1)));
       if (e.dataset.lv) {
         const b = +e.dataset.b,
@@ -293,65 +295,65 @@ function paint() {
   document.querySelectorAll("#mimic [data-ex]").forEach((e) => {
     let v = 0;
     try {
-      v = ev(e.dataset.ex);
+      v = evalExpr(e.dataset.ex);
     } catch (x) {}
     e.classList.toggle("on", !!v);
   });
-  const dp = D[S.m] && D[S.m].paint;
+  const dp = MIMICS[flow.m] && MIMICS[flow.m].paint;
   if (dp)
     try {
       dp();
     } catch (x) {}
 }
 function setOut(k, v) {
-  out[k] = v;
-  const l = M().latch[k];
-  if (v && l) inp[l] = false;
+  liveOutputs[k] = v;
+  const l = currentMimic().latch[k];
+  if (v && l) liveInputs[l] = false;
   paint();
 }
 /* engine */
 const spd = () => +$("#spd").value;
 function halt(m) {
-  clearTimeout(run && run.timer);
-  run = null;
-  st(m || "");
+  clearTimeout(ks3Run && ks3Run.timer);
+  ks3Run = null;
+  setStatus(m || "");
   draw();
 }
 function stepOnce(force) {
-  const C = chartOf(run.ch),
-    n = C.n.find((x) => x.id == run.cur);
+  const C = chartOf(ks3Run.ch),
+    n = C.n.find((x) => x.id == ks3Run.cur);
   if (!n) return halt("A block is missing.");
   if (n.t == "wait") {
-    if (!run.until) {
+    if (!ks3Run.until) {
       try {
         doCalc(n);
       } catch (er) {
         return halt(er.message);
       }
-      run.until = Date.now() + (n.s * 1000) / spd();
+      ks3Run.until = Date.now() + (n.s * 1000) / spd();
     }
-    if (!force && Date.now() < run.until) return;
-    run.until = 0;
+    if (!force && Date.now() < ks3Run.until) return;
+    ks3Run.until = 0;
   } else if (n.t == "out") n.o.forEach((x) => setOut(x.a, x.v));
   else if (n.t == "end") {
-    if (!run.stack.length) return halt("Finished.");
-    const fr = run.stack.pop();
-    run.ch = fr.ch;
+    if (!ks3Run.stack.length) return halt("Finished.");
+    const fr = ks3Run.stack.pop();
+    ks3Run.ch = fr.ch;
     const r = chartOf(fr.ch).e.find((e) => e.f == fr.ret && e.p == "next");
     if (!r) return halt("Stopped: no arrow leaves the subprogram block.");
-    run.cur = r.t;
-    view();
+    ks3Run.cur = r.t;
+    showCurrentChart();
     draw();
     return;
   } else if (n.t == "sub") {
     const c = chartOf(n.c),
       s0 = c && c.st;
     if (!s0) return halt("Subprogram “" + n.c + "” needs a Start block.");
-    if (run.stack.length > 20) return halt("Too many subprograms inside each other.");
-    run.stack.push({ ch: run.ch, ret: n.id });
-    run.ch = n.c;
-    run.cur = s0.id;
-    view();
+    if (ks3Run.stack.length > 20) return halt("Too many subprograms inside each other.");
+    ks3Run.stack.push({ ch: ks3Run.ch, ret: n.id });
+    ks3Run.ch = n.c;
+    ks3Run.cur = s0.id;
+    showCurrentChart();
     draw();
     return;
   }
@@ -359,7 +361,11 @@ function stepOnce(force) {
   if (n.t == "dec") {
     try {
       tv =
-        n.m == "c" ? ev(n.q || "0") : n.m == "k" ? ev(kq(n)) : (inp[n.i] ? 1 : 0) ^ (n.off ? 1 : 0);
+        n.m == "c"
+          ? evalExpr(n.q || "0")
+          : n.m == "k"
+            ? evalExpr(compareExpr(n))
+            : (liveInputs[n.i] ? 1 : 0) ^ (n.off ? 1 : 0);
     } catch (er) {
       return halt(er.message);
     }
@@ -370,41 +376,41 @@ function stepOnce(force) {
     return halt(
       "Stopped: no arrow leaves “" + label(n) + "”" + (n.t == "dec" ? " (" + p + ")" : "") + ".",
     );
-  run.cur = e.t;
+  ks3Run.cur = e.t;
   draw();
 }
 function start() {
-  const s = S.n.find((n) => n.t == "start" && !n.nm);
-  if (!s) return st("Add a Start block first.");
+  const s = flow.n.find((n) => n.t == "start" && !n.nm);
+  if (!s) return setStatus("Add a Start block first.");
   halt();
-  out = {};
+  liveOutputs = {};
   paint();
-  vals = {};
-  S.vars.forEach((v) => (vals[v.k] = v.v));
-  run = { cur: s.id, ch: "Main", stack: [], until: 0 };
+  varValues = {};
+  flow.vars.forEach((v) => (varValues[v.k] = v.v));
+  ks3Run = { cur: s.id, ch: "Main", stack: [], until: 0 };
   varLive();
-  st("Running…");
+  setStatus("Running…");
   draw();
 }
 function loop() {
-  if (!run) return;
+  if (!ks3Run) return;
   stepOnce();
-  if (run) run.timer = setTimeout(loop, 260 / spd());
+  if (ks3Run) ks3Run.timer = setTimeout(loop, 260 / spd());
 }
 $("#run").onclick = () => {
   start();
-  if (run) loop();
+  if (ks3Run) loop();
 };
 $("#step").onclick = () => {
-  if (!run) {
+  if (!ks3Run) {
     start();
     return;
   }
-  clearTimeout(run.timer);
+  clearTimeout(ks3Run.timer);
   stepOnce(true);
 };
 $("#stop").onclick = () => {
   halt("Stopped.");
-  out = {};
+  liveOutputs = {};
   paint();
 };

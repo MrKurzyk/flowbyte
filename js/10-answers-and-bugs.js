@@ -1,7 +1,7 @@
 /* FlowByte: Model answers (behind the teacher code) and the Bugs (fix-the-bug) challenges. */
 
 /* ---- teacher model answers (behind a teacher code) ---- */
-const ANS = {
+const MODEL_ANSWERS = {
   light: [
     [["s start", "o out Lamp 1", "e end"], "s>o o>e"],
     [["s start", "a out Lamp 1", "w wait 1", "b out Lamp 0", "w2 wait 1"], "s>a a>w w>b b>w2 w2>a"],
@@ -803,14 +803,14 @@ const ANS = {
     ],
   ],
 };
-let teachOK = false;
-const TCODE = 4224957376;
-const tHash = (t) => {
+let teacherUnlocked = false;
+const TEACHER_CODE_HASH = 4224957376;
+const hashCode = (t) => {
   let h = 7;
   for (const c of String(t).trim().toUpperCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h;
 };
-const BUGS = {
+const BUG_CHALLENGES = {
   light: [
     {
       t: "Stuck on",
@@ -1422,27 +1422,27 @@ const BUGS = {
   ],
 };
 function loadAnswer(gi) {
-  const nn = (CH[S.m] || []).length + (CHB[S.m] || []).length,
-    g = (BUGS[S.m] || [])[gi - nn];
+  const nn = (MAIN_CHALLENGES[flow.m] || []).length + (BONUS_CHALLENGES[flow.m] || []).length,
+    g = (BUG_CHALLENGES[flow.m] || [])[gi - nn];
   if (gi >= nn && g) {
-    loadSol(g.f);
-    return st("Fixed flowchart loaded. Press Undo to get the previous flowchart back.");
+    loadSolution(g.f);
+    return setStatus("Fixed flowchart loaded. Press Undo to get the previous flowchart back.");
   }
-  const a = (ANS[S.m] || [])[gi];
-  if (!a) return st("There’s no model answer for this one.");
-  loadSol(a);
-  st("Model answer loaded. Press Undo to get the previous flowchart back.");
+  const a = (MODEL_ANSWERS[flow.m] || [])[gi];
+  if (!a) return setStatus("There’s no model answer for this one.");
+  loadSolution(a);
+  setStatus("Model answer loaded. Press Undo to get the previous flowchart back.");
 }
-function loadSol(a) {
+function loadSolution(a) {
   halt();
-  out = {};
+  liveOutputs = {};
   paint();
   if (a == "EX") {
-    const B = build(S.m, true);
-    S.n = B.n;
-    S.e = B.e;
+    const B = buildExample(flow.m, true);
+    flow.n = B.n;
+    flow.e = B.e;
   } else {
-    S.n = a[0].map((x, r) => {
+    flow.n = a[0].map((x, r) => {
       const p = x.trim().split(/\s+/),
         [id, t, ...q] = p,
         o = { id, t, x: 60, y: 40 + r * 90 };
@@ -1464,7 +1464,7 @@ function loadSol(a) {
       }
       return o;
     });
-    S.e = a[1]
+    flow.e = a[1]
       .trim()
       .split(/\s+/)
       .map((x) => {
@@ -1473,13 +1473,13 @@ function loadSol(a) {
         return { f, p: { y: "yes", n: "no" }[p] || "next", t };
       });
   }
-  S.cs = {};
-  sel = null;
-  ms = new Set();
-  pend = null;
-  rc.k = "";
+  flow.cs = {};
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
+  routeCache.k = "";
   tidy();
-  if (S.n.some((n) => n.t == "sub" || n.nm)) advOpen(true);
+  if (flow.n.some((n) => n.t == "sub" || n.nm)) advOpen(true);
   draw();
-  insp();
+  showInspector();
 }

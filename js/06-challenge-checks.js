@@ -1,27 +1,34 @@
 /* FlowByte: Automatic challenge checking: runs a flowchart in virtual time and checks each challenge. */
 
 /* ---- automatic challenge checking: run the flowchart in "virtual time" ---- */
-function vrun(evts, dur, opt) {
+function virtualRun(evts, dur, opt) {
   opt = opt || {};
-  const d = D[S.m],
-    sv = { out, inp, vals, simT, pos: d && d.pos, uns: d && d.unsafe },
+  const d = MIMICS[flow.m],
+    sv = {
+      out: liveOutputs,
+      inp: liveInputs,
+      vals: varValues,
+      simT: simTimer,
+      pos: d && d.pos,
+      uns: d && d.unsafe,
+    },
     BLK = 0.26;
   evts = (evts || []).slice().sort((a, b) => a[0] - b[0]);
-  out = {};
-  inp = {};
-  vals = {};
-  simT = {};
-  S.vars.forEach((v) => (vals[v.k] = v.v));
-  S.mm.inps.forEach((i) => {
-    if (i.an) inp[i.k] = i.v;
+  liveOutputs = {};
+  liveInputs = {};
+  varValues = {};
+  simTimer = {};
+  flow.vars.forEach((v) => (varValues[v.k] = v.v));
+  flow.mm.inps.forEach((i) => {
+    if (i.an) liveInputs[i.k] = i.v;
   });
   if (d && d.init) d.init();
   const tr = [],
     snap = () =>
       tr.push({
         t: Math.round(t * 1000) / 1000,
-        o: { ...out },
-        i: { ...inp },
+        o: { ...liveOutputs },
+        i: { ...liveInputs },
         p: d && d.pos !== undefined ? d.pos : 0,
         u: !!(d && d.unsafe),
       });
@@ -36,7 +43,7 @@ function vrun(evts, dur, opt) {
     steps = 0;
   const apply = () => {
     while (ei < evts.length && evts[ei][0] <= t + 1e-9) {
-      Object.assign(inp, evts[ei][1]);
+      Object.assign(liveInputs, evts[ei][1]);
       ei++;
     }
   };
@@ -49,9 +56,11 @@ function vrun(evts, dur, opt) {
       if (t >= nsim - 1e-9) {
         if (d && d.sim && !ended) {
           try {
-            const keep = opt.nosim ? Object.fromEntries(opt.nosim.map((k) => [k, inp[k]])) : null;
+            const keep = opt.nosim
+              ? Object.fromEntries(opt.nosim.map((k) => [k, liveInputs[k]]))
+              : null;
             d.sim(0.25, 0.25);
-            if (keep) Object.assign(inp, keep);
+            if (keep) Object.assign(liveInputs, keep);
           } catch (e) {}
         }
         nsim += 0.25;
@@ -60,9 +69,9 @@ function vrun(evts, dur, opt) {
     }
   };
   const setO = (k, v) => {
-    out[k] = v;
-    const l = M().latch[k];
-    if (v && l) inp[l] = false;
+    liveOutputs[k] = v;
+    const l = currentMimic().latch[k];
+    if (v && l) liveInputs[l] = false;
   };
   try {
     const s0 = chartOf("Main");
@@ -72,7 +81,7 @@ function vrun(evts, dur, opt) {
     snap();
     while (t < dur && steps < 20000) {
       steps++;
-      const n = byId(cur);
+      const n = nodeById(cur);
       if (!n) throw Error("A block is missing.");
       let p = "next";
       if (n.t == "wait") {
@@ -89,7 +98,7 @@ function vrun(evts, dur, opt) {
         }
         const fr = stack.pop();
         ch = fr.ch;
-        const r = S.e.find((e) => e.f == fr.ret && e.p == "next");
+        const r = flow.e.find((e) => e.f == fr.ret && e.p == "next");
         if (!r) throw Error("No arrow leaves the subprogram block.");
         cur = r.t;
         adv(BLK);
@@ -106,13 +115,13 @@ function vrun(evts, dur, opt) {
       } else if (n.t == "dec") {
         const tv =
           n.m == "c"
-            ? ev(n.q || "0")
+            ? evalExpr(n.q || "0")
             : n.m == "k"
-              ? ev(kq(n))
-              : (inp[n.i] ? 1 : 0) ^ (n.off ? 1 : 0);
+              ? evalExpr(compareExpr(n))
+              : (liveInputs[n.i] ? 1 : 0) ^ (n.off ? 1 : 0);
         p = tv ? "yes" : "no";
       }
-      const e = S.e.find((e) => e.f == n.id && e.p == p);
+      const e = flow.e.find((e) => e.f == n.id && e.p == p);
       if (!e)
         throw Error(
           "No arrow leaves “" + label(n) + "”" + (n.t == "dec" ? " (" + p + ")" : "") + ".",
@@ -196,47 +205,47 @@ function vrun(evts, dur, opt) {
     },
     ever: (f, a, b) => tr.some((s) => s.t >= a && s.t <= b && f(s)),
   };
-  out = sv.out;
-  inp = sv.inp;
-  vals = sv.vals;
-  simT = sv.simT;
+  liveOutputs = sv.out;
+  liveInputs = sv.inp;
+  varValues = sv.vals;
+  simTimer = sv.simT;
   if (d && "pos" in d) d.pos = sv.pos;
   if (d && "unsafe" in d) d.unsafe = sv.uns;
   return R;
 }
 const usesSub = (nm) =>
-  chartList().some((c) => c.name == nm) && S.n.some((n) => n.t == "sub" && n.c == nm);
+  chartList().some((c) => c.name == nm) && flow.n.some((n) => n.t == "sub" && n.c == nm);
 const subIn = (outer, inner) => {
   const c = chartList().find((c) => c.name == outer);
-  return !!c && compOf(c.st.id).some((n) => n.t == "sub" && n.c == inner);
+  return !!c && connectedBlocks(c.st.id).some((n) => n.t == "sub" && n.c == inner);
 };
-const cOK = () => ({ ok: true }),
-  cNO = (m) => ({ ok: false, m });
-const cNeed = (...a) => {
-  for (const [c, m] of a) if (!c) return cNO(m);
-  return cOK();
+const passCheck = () => ({ ok: true }),
+  failCheck = (m) => ({ ok: false, m });
+const needAll = (...a) => {
+  for (const [c, m] of a) if (!c) return failCheck(m);
+  return passCheck();
 };
-const errOr = (R, f) => (R.err ? cNO("Your flowchart stopped: " + R.err) : f());
+const unlessError = (R, f) => (R.err ? failCheck("Your flowchart stopped: " + R.err) : f());
 const fastEnough = (R, k, a, b, max) => {
   const f = R.first(k, a, b);
   return f !== null && f - a <= max;
 };
-const CHK = {
+const MAIN_CHECKS = {
   light: [
     () => {
-      const R = vrun([], 4);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([], 4);
+      return unlessError(R, () =>
+        needAll(
           [R.on("Lamp", 2), "The Lamp isn’t switched ON."],
           [R.ended, "Add an End block after switching the Lamp ON."],
         ),
       );
     },
     () => {
-      const R = vrun([[0, { NightSensor: true }]], 12);
-      return errOr(R, () => {
+      const R = virtualRun([[0, { NightSensor: true }]], 12);
+      return unlessError(R, () => {
         const p = R.periods("Lamp", 0, 12);
-        return cNeed(
+        return needAll(
           [R.rises("Lamp", 0, 12) >= 4, "The lamp should keep flashing on and off."],
           [
             p.length && p.every((x) => x > 0.7 && x < 1.6),
@@ -247,15 +256,15 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [6, { NightSensor: true }],
           [16, { NightSensor: false }],
         ],
         24,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [R.dur("Lamp", 0, 6) < 0.3, "The lamp should stay off during the day."],
           [R.rises("Lamp", 6, 16) >= 3, "The lamp should flash when NightSensor is ON."],
           [R.dur("Lamp", 18.5, 24) < 0.3, "The lamp should stop flashing when day comes."],
@@ -263,11 +272,11 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun([[0, { NightSensor: true }]], 30);
-      return errOr(R, () => {
+      const R = virtualRun([[0, { NightSensor: true }]], 30);
+      return unlessError(R, () => {
         const f = R.first("Foghorn", 0, 30);
         const p = R.periods("Foghorn", 0, 30);
-        return cNeed(
+        return needAll(
           [f !== null, "The Foghorn never comes on."],
           [
             f === null ||
@@ -284,8 +293,8 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[0, { NightSensor: true }]], 30);
-      return errOr(R, () => {
+      const R = virtualRun([[0, { NightSensor: true }]], 30);
+      return unlessError(R, () => {
         const p = R.periods("Lamp", 0, 30);
         let gap = 0,
           last = null;
@@ -295,7 +304,7 @@ const CHK = {
             last = null;
           } else if (last === null) last = s.t;
         });
-        return cNeed(
+        return needAll(
           [
             p.filter((x) => x < 1.1).length >= 4,
             "Make quick flashes (shorter than the normal 1 second flash).",
@@ -308,27 +317,27 @@ const CHK = {
   ],
   cross: [
     () => {
-      const R = vrun([], 3);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([], 3);
+      return unlessError(R, () =>
+        needAll(
           [R.on("GreenLight", 2), "The cars should see a green light."],
           [R.on("RedMan", 2), "The people should see the red man."],
         ),
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { CrossButton: true }],
           [20, { CrossButton: true }],
         ],
         30,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const ta = R.first("AmberLight", 0, 30),
           tr_ = ta === null ? null : R.first("RedLight", ta, 30),
           tg = tr_ === null ? null : R.first("GreenLight", tr_, 30);
-        return cNeed(
+        return needAll(
           [ta !== null && R.ever((s) => s.o.GreenLight, 0, ta), "Go from green to amber."],
           [tr_ !== null, "After amber, show red."],
           [tg !== null, "After red, go back to green."],
@@ -337,9 +346,9 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[8, { CrossButton: true }]], 16);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([[8, { CrossButton: true }]], 16);
+      return unlessError(R, () =>
+        needAll(
           [R.span("GreenLight", 1, 8), "Keep the cars on green until the button is pressed."],
           [R.dur("AmberLight", 0, 8) == 0, "Don’t change the lights before the button is pressed."],
           [
@@ -350,13 +359,13 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun([[3, { CrossButton: true }]], 30);
-      return errOr(R, () => {
+      const R = virtualRun([[3, { CrossButton: true }]], 30);
+      return unlessError(R, () => {
         const gm = R.first("GreenMan", 3, 30),
           bad = R.ever((s) => s.o.GreenMan && (s.o.GreenLight || s.o.AmberLight), 0, 30),
           ra = gm === null ? false : R.ever((s) => s.o.RedLight && s.o.AmberLight, gm, 30),
           p = R.periods("GreenMan", 0, 30);
-        return cNeed(
+        return needAll(
           [gm !== null, "Show the green man after the cars stop."],
           [!bad, "Danger! The green man must only show when the cars are on red."],
           [p.length && Math.max(...p) >= 4, "Show the green man for about 5 seconds."],
@@ -367,10 +376,10 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[3, { CrossButton: true }]], 32);
-      return errOr(R, () => {
+      const R = virtualRun([[3, { CrossButton: true }]], 32);
+      return unlessError(R, () => {
         const gm = R.first("GreenMan", 3, 32);
-        return cNeed(
+        return needAll(
           [gm !== null, "Show the green man after the cars stop."],
           [
             !R.ever((s) => s.o.GreenMan && (s.o.GreenLight || s.o.AmberLight), 0, 32),
@@ -386,15 +395,15 @@ const CHK = {
   ],
   green: [
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { Temperature: 10, SoilMoisture: 60 }],
           [4, { Temperature: 25 }],
         ],
         7,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [fastEnough(R, "Heater", 0, 4, 2), "Switch the Heater ON when it is below 18 °C."],
           [
             R.first("Heater", 4, 7, false) !== null && !R.on("Heater", 6.5),
@@ -404,7 +413,7 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { Temperature: 30, SoilMoisture: 60 }],
           [4, { Temperature: 22 }],
@@ -412,8 +421,8 @@ const CHK = {
         ],
         12,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [fastEnough(R, "Fan", 0, 4, 2), "Switch the Fan ON when it is above 26 °C."],
           [!R.on("Fan", 7.5), "Switch the Fan OFF when it cools down."],
           [
@@ -424,9 +433,9 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun([[0, { Temperature: 22, SoilMoisture: 20 }]], 6);
-      return errOr(R, () =>
-        cNeed([
+      const R = virtualRun([[0, { Temperature: 22, SoilMoisture: 20 }]], 6);
+      return unlessError(R, () =>
+        needAll([
           fastEnough(R, "Sprinkler", 0, 6, 3),
           "Switch the Sprinkler ON when the soil moisture is below 40%.",
         ]),
@@ -435,8 +444,8 @@ const CHK = {
     () => {
       const ev_ = [];
       for (let x = 0; x < 25; x += 0.5) ev_.push([x, { SoilMoisture: 10, Temperature: 22 }]);
-      const R = vrun(ev_, 25);
-      return errOr(R, () => {
+      const R = virtualRun(ev_, 25);
+      return unlessError(R, () => {
         const p = R.periods("Sprinkler", 0, 25);
         let gaps = [],
           last = null;
@@ -448,7 +457,7 @@ const CHK = {
             last = null;
           }
         });
-        return cNeed(
+        return needAll(
           [p.length >= 2, "Keep watering in bursts while the soil is dry."],
           [p.every((x) => x > 2.4 && x < 3.8), "Water for about 3 seconds at a time."],
           [gaps.length && gaps.every((x) => x >= 4.4), "Wait about 5 seconds between waterings."],
@@ -458,10 +467,10 @@ const CHK = {
     () => {
       const ev_ = [];
       for (let x = 0; x < 20; x += 0.5) ev_.push([x, { SoilMoisture: 60, Temperature: 35 }]);
-      const R = vrun(ev_, 20);
-      return errOr(R, () => {
+      const R = virtualRun(ev_, 20);
+      return unlessError(R, () => {
         const p = R.periods("Sprinkler", 0, 20);
-        return cNeed(
+        return needAll(
           [R.dur("Fan", 0, 20) > 15, "Keep the Fan ON in a heatwave."],
           [p.length >= 1, "Water the plants as well when it is above 30 °C."],
           [p.every((x) => x > 1.4 && x < 2.9), "Water for about 2 seconds."],
@@ -471,9 +480,9 @@ const CHK = {
   ],
   carpark: [
     () => {
-      const R = vrun([], 3);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([], 3);
+      return unlessError(R, () =>
+        needAll(
           [R.on("RedLight", 2), "Switch the RedLight ON."],
           [!R.on("BarrierUp", 2), "Keep the barrier down."],
           [!R.on("FullSign", 2), "Keep the FULL sign off."],
@@ -481,16 +490,16 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [3, { CarSensor: true }],
           [3.5, { TicketButton: true }],
         ],
         16,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const u = R.first("BarrierUp", 0, 16);
-        return cNeed(
+        return needAll(
           [R.dur("BarrierUp", 0, 3) == 0, "Keep the barrier down until a car arrives."],
           [u !== null && u <= 6, "Lift the barrier when a car arrives."],
           [
@@ -509,15 +518,15 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { CarSensor: true }],
           [5, { TicketButton: true }],
         ],
         9,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [
             R.dur("BarrierUp", 0, 5) == 0,
             "Don’t lift the barrier until the ticket button is pressed.",
@@ -530,7 +539,7 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { CarSensor: true }],
           [1.5, { TicketButton: true }],
@@ -539,9 +548,9 @@ const CHK = {
         13,
         { nosim: ["CarSensor"] },
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const u = R.first("BarrierUp", 1, 5);
-        return cNeed(
+        return needAll(
           [u !== null, "Lift the barrier for the car."],
           [
             u !== null && R.span("BarrierUp", u + 0.3, 8),
@@ -552,7 +561,7 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { FullSensor: true }],
           [1, { CarSensor: true }],
@@ -563,8 +572,8 @@ const CHK = {
         13,
         { nosim: ["CarSensor"] },
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [
             fastEnough(R, "FullSign", 0, 7, 2),
             "Switch the FULL sign ON when the car park is full.",
@@ -578,11 +587,11 @@ const CHK = {
   ],
   doors: [
     () => {
-      const R = vrun([[1, { OutsideSensor: true }]], 10);
-      return errOr(R, () => {
+      const R = virtualRun([[1, { OutsideSensor: true }]], 10);
+      return unlessError(R, () => {
         const o = R.first("DoorMotor", 1, 10),
           p = R.periods("DoorMotor", 0, 10);
-        return cNeed(
+        return needAll(
           [o !== null && o <= 3, "Open the doors when someone is outside."],
           [p.length && p[0] >= 2.4, "Keep the doors open for about 3 seconds."],
           [!R.on("DoorMotor", 9.8), "Close the doors afterwards."],
@@ -590,25 +599,25 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[1, { InsideSensor: true }]], 10);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([[1, { InsideSensor: true }]], 10);
+      return unlessError(R, () =>
+        needAll(
           [fastEnough(R, "DoorMotor", 1, 10, 2), "Open the doors for people inside the shop too."],
           [!R.on("DoorMotor", 9.8), "Close the doors afterwards."],
         ),
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { OutsideSensor: true }],
           [12, { InsideSensor: true }],
         ],
         22,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const bad = R.tr.filter((s) => !!s.o.DoorMotor !== !!s.o.WarningLight).length;
-        return cNeed(
+        return needAll(
           [
             R.dur("WarningLight", 0, 22) > 1,
             "Switch the WarningLight ON while the doors are open.",
@@ -619,7 +628,7 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { OutsideSensor: true }],
           [7, { OutsideSensor: false }],
@@ -627,8 +636,8 @@ const CHK = {
         12,
         { nosim: ["OutsideSensor", "InsideSensor"] },
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [R.span("DoorMotor", 3, 7), "Keep the doors open while someone is still there."],
           [R.on("DoorMotor", 8.4), "Wait about 2 seconds after everyone has gone before closing."],
           [!R.on("DoorMotor", 11.8), "Close the doors once everyone has gone."],
@@ -636,7 +645,7 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { OutsideSensor: true }],
           [7, { OutsideSensor: false }],
@@ -644,8 +653,8 @@ const CHK = {
         12,
         { nosim: ["OutsideSensor", "InsideSensor"] },
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [R.span("DoorMotor", 3, 7), "Keep the doors open while someone is still there."],
           [
             R.rises("WarningLight", 2, 7.5) >= 2,
@@ -658,32 +667,32 @@ const CHK = {
   ],
   alarm: [
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { AlarmSet: true }],
           [5, { AlarmSet: false }],
         ],
         8,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [fastEnough(R, "ArmedLight", 1, 5, 2), "Switch the ArmedLight ON when the alarm is set."],
           [!R.on("ArmedLight", 7.5), "Switch the ArmedLight OFF when the alarm is not set."],
         ),
       );
     },
     () => {
-      const A = vrun([[1, { DoorSensor: true }]], 6),
-        B = vrun(
+      const A = virtualRun([[1, { DoorSensor: true }]], 6),
+        B = virtualRun(
           [
             [1, { AlarmSet: true }],
             [3, { DoorSensor: true }],
           ],
           18,
         );
-      return errOr(A, () =>
-        errOr(B, () =>
-          cNeed(
+      return unlessError(A, () =>
+        unlessError(B, () =>
+          needAll(
             [A.dur("Siren", 0, 6) == 0, "Don’t sound the siren when the alarm isn’t set."],
             [
               B.first("Siren", 3, 18) !== null,
@@ -694,22 +703,22 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { AlarmSet: true }],
           [3, { MotionSensor: true }],
         ],
         18,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [R.first("Siren", 3, 18) !== null, "Switch the Siren ON when someone moves inside."],
           [R.dur("Siren", 0, 3) == 0, "Don’t sound the siren before anything happens."],
         ),
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { AlarmSet: true }],
           [2, { DoorSensor: true }],
@@ -717,9 +726,9 @@ const CHK = {
         ],
         30,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const f = R.first("Siren", 2, 24);
-        return cNeed(
+        return needAll(
           [f !== null, "Sound the siren when someone breaks in."],
           [f !== null && R.rises("Siren", f - 0.01, 24) >= 3, "Make the siren flash on and off."],
           [f !== null && R.on("Lights", f + 0.5), "Switch the Lights ON as well."],
@@ -731,14 +740,14 @@ const CHK = {
       });
     },
     () => {
-      const A = vrun(
+      const A = virtualRun(
           [
             [1, { AlarmSet: true }],
             [2, { DoorSensor: true }],
           ],
           18,
         ),
-        B = vrun(
+        B = virtualRun(
           [
             [1, { AlarmSet: true }],
             [2, { DoorSensor: true }],
@@ -746,9 +755,9 @@ const CHK = {
           ],
           18,
         );
-      return errOr(A, () =>
-        errOr(B, () =>
-          cNeed(
+      return unlessError(A, () =>
+        unlessError(B, () =>
+          needAll(
             [A.dur("Siren", 0, 11) == 0, "Wait about 10 seconds before sounding the siren."],
             [
               A.first("Siren", 11, 18) !== null,
@@ -762,17 +771,17 @@ const CHK = {
   ],
   wash: [
     () => {
-      const A = vrun(
+      const A = virtualRun(
           [
             [1, { StartButton: true }],
             [3, { DoorClosed: true }],
           ],
           6,
         ),
-        B = vrun([[0, { DoorClosed: true }]], 4);
-      return errOr(A, () =>
-        errOr(B, () =>
-          cNeed(
+        B = virtualRun([[0, { DoorClosed: true }]], 4);
+      return unlessError(A, () =>
+        unlessError(B, () =>
+          needAll(
             [A.dur("DoorLock", 0, 3) == 0, "Don’t lock the door while it is open."],
             [
               A.first("DoorLock", 3, 6) !== null,
@@ -784,17 +793,17 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { DoorClosed: true }],
           [0.5, { StartButton: true }],
         ],
         20,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const f = R.first("WaterValve", 0, 20),
           hi = R.tr.find((s) => s.i.WaterLevel >= 80);
-        return cNeed(
+        return needAll(
           [f !== null, "Switch the WaterValve ON to fill the drum."],
           [
             hi && !R.on("WaterValve", hi.t + 1.2),
@@ -805,17 +814,17 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { DoorClosed: true }],
           [0.5, { StartButton: true }],
         ],
         40,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const h = R.first("Heater", 0, 40),
           hot = R.tr.find((s) => s.i.Temperature >= 40);
-        return cNeed(
+        return needAll(
           [h !== null, "Switch the Heater ON to warm the water."],
           [hot, "Heat the water to 40 °C."],
           [hot && !R.on("Heater", hot.t + 1.2), "Switch the Heater OFF at 40 °C."],
@@ -827,17 +836,17 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { DoorClosed: true }],
           [0.5, { StartButton: true }],
         ],
         60,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const m = R.periods("DrumMotor", 0, 60),
           pm = R.first("DrainPump", 0, 60);
-        return cNeed(
+        return needAll(
           [
             m.length >= 1 && m[0] >= 4.4 && m[0] <= 6.5,
             "Spin the drum (DrumMotor) for about 5 seconds.",
@@ -852,15 +861,15 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [0, { DoorClosed: true }],
           [0.5, { StartButton: true }],
         ],
         100,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [R.rises("WaterValve", 0, 100) >= 2, "Fill the drum a second time for the rinse."],
           [R.rises("DrumMotor", 0, 100) >= 2, "Spin a second time."],
           [R.rises("DrainPump", 0, 100) >= 2, "Drain a second time."],
@@ -872,10 +881,10 @@ const CHK = {
   ],
   lift: [
     () => {
-      const R = vrun([], 6);
-      return errOr(R, () => {
+      const R = virtualRun([], 6);
+      return unlessError(R, () => {
         const p = R.periods("Doors", 0, 6);
-        return cNeed(
+        return needAll(
           [R.first("Doors", 0, 6) !== null, "Open the doors (Doors ON)."],
           [
             p.length && p[0] >= 1.5 && p[0] <= 3,
@@ -885,10 +894,10 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[1, { Call2: true }]], 22);
-      return errOr(R, () => {
+      const R = virtualRun([[1, { Call2: true }]], 22);
+      return unlessError(R, () => {
         const a = R.tr.find((s) => s.i.LiftAt2 && s.t > 1);
-        return cNeed(
+        return needAll(
           [a, "Go up to floor 2 when someone calls from there."],
           [a && !R.on("MotorUp", a.t + 1.2), "Stop the motor when the lift reaches floor 2."],
           [a && R.first("Doors", a.t, a.t + 4) !== null, "Open the doors when the lift arrives."],
@@ -896,16 +905,16 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { Call2: true }],
           [20, { CallG: true }],
         ],
         42,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const a = R.tr.find((s) => s.i.LiftAtG && s.t > 20 && !s.o.MotorDown);
-        return cNeed(
+        return needAll(
           [R.ever((s) => s.p > 1.5, 0, 20), "First make the lift go up to floor 2 (challenge 2)."],
           [a, "Come back down to G when someone calls from there."],
           [a && R.first("Doors", a.t, a.t + 4) !== null, "Open the doors when the lift arrives."],
@@ -913,7 +922,7 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { Call1: true }],
           [16, { Call2: true }],
@@ -921,12 +930,12 @@ const CHK = {
         ],
         48,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const a = R.tr.find(
             (s) => s.i.LiftAt1 && s.t > 1 && s.t < 16 && !s.o.MotorUp && !s.o.MotorDown,
           ),
           b = R.tr.find((s) => s.i.LiftAt1 && s.t > 32 && !s.o.MotorUp && !s.o.MotorDown);
-        return cNeed(
+        return needAll(
           [a, "Go up from G and stop at floor 1."],
           [a && R.first("Doors", a.t, a.t + 4) !== null, "Open the doors at floor 1."],
           [b, "From floor 2, come down and stop at floor 1."],
@@ -934,7 +943,7 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { Call2: true }],
           [18, { CallG: true }],
@@ -944,9 +953,9 @@ const CHK = {
         ],
         82,
       );
-      return errOr(R, () => {
+      return unlessError(R, () => {
         const stop = (k, a, b) => R.tr.find((s) => s.i[k] && s.t > a && s.t < b && s.o.Doors);
-        return cNeed(
+        return needAll(
           [stop("LiftAt2", 1, 18), "Answer the call from floor 2."],
           [stop("LiftAtG", 18, 36), "Answer the call from G."],
           [stop("LiftAt1", 36, 50), "Answer the call from floor 1 (going up)."],
@@ -962,9 +971,9 @@ const CHK = {
   ],
   rail: [
     () => {
-      const R = vrun([], 3);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([], 3);
+      return unlessError(R, () =>
+        needAll(
           [!R.on("BarrierDown", 2), "Keep the barrier up when no train is coming."],
           [
             !R.on("Amber", 2) && !R.on("RedLeft", 2) && !R.on("RedRight", 2),
@@ -974,9 +983,9 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun([[1, { SendTrain: true }]], 30);
-      return errOr(R, () =>
-        cNeed(
+      const R = virtualRun([[1, { SendTrain: true }]], 30);
+      return unlessError(R, () =>
+        needAll(
           [
             R.first("BarrierDown", 0, 30) !== null,
             "Lower the barrier when a train is on the line.",
@@ -990,11 +999,11 @@ const CHK = {
       );
     },
     () => {
-      const R = vrun([[1, { SendTrain: true }]], 30);
-      return errOr(R, () => {
+      const R = virtualRun([[1, { SendTrain: true }]], 30);
+      return unlessError(R, () => {
         const bd = R.first("BarrierDown", 0, 30),
           a = R.first("Amber", 0, 30);
-        return cNeed(
+        return needAll(
           [a !== null, "Show the Amber light first."],
           [
             bd !== null && a !== null && R.dur("Amber", a, bd) >= 2.4,
@@ -1008,11 +1017,11 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun([[1, { SendTrain: true }]], 30);
-      return errOr(R, () => {
+      const R = virtualRun([[1, { SendTrain: true }]], 30);
+      return unlessError(R, () => {
         const bd = R.first("BarrierDown", 0, 30) || 0,
           up = bd ? R.first("BarrierDown", bd, 30, false) || 30 : 30;
-        return cNeed(
+        return needAll(
           [bd > 0, "Lower the barrier when a train is coming."],
           [
             !R.ever((s) => s.o.RedLeft && s.o.RedRight, 0, 30),
@@ -1030,15 +1039,15 @@ const CHK = {
       });
     },
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { SendTrain: true }],
           [32, { SendTrain: true }],
         ],
         62,
       );
-      return errOr(R, () =>
-        cNeed(
+      return unlessError(R, () =>
+        needAll(
           [
             !R.ever((s) => s.u, 0, 62),
             "Danger! The barrier must be down before each train reaches the road.",
@@ -1060,66 +1069,66 @@ const CHK = {
     },
   ],
 };
-const CHKB = {
+const BONUS_CHECKS = {
   light: [
-    () => cNeed([usesSub("Flash"), "Make a subprogram called Flash and use it."]),
+    () => needAll([usesSub("Flash"), "Make a subprogram called Flash and use it."]),
     () =>
-      cNeed(
+      needAll(
         [usesSub("Flash"), "Use your Flash subprogram."],
         [usesSub("SoundFoghorn"), "Make a subprogram called SoundFoghorn and use it."],
       ),
   ],
   cross: [
-    () => cNeed([usesSub("FlashGreenMan"), "Make a subprogram called FlashGreenMan and use it."]),
+    () => needAll([usesSub("FlashGreenMan"), "Make a subprogram called FlashGreenMan and use it."]),
     () =>
-      cNeed(
+      needAll(
         [usesSub("StopCars"), "Make a subprogram called StopCars and use it."],
         [usesSub("StartCars"), "Make a subprogram called StartCars and use it."],
       ),
   ],
   green: [
-    () => cNeed([usesSub("Heating"), "Make a subprogram called Heating and use it."]),
+    () => needAll([usesSub("Heating"), "Make a subprogram called Heating and use it."]),
     () =>
-      cNeed([
+      needAll([
         usesSub("Heating") && usesSub("Watering"),
         "Use both Heating and Watering subprograms.",
       ]),
   ],
   carpark: [
-    () => cNeed([usesSub("LetCarIn"), "Make a subprogram called LetCarIn and use it."]),
+    () => needAll([usesSub("LetCarIn"), "Make a subprogram called LetCarIn and use it."]),
     () => {
-      const R = vrun(
+      const R = virtualRun(
         [
           [1, { CarSensor: true }],
           [1.5, { TicketButton: true }],
         ],
         14,
       );
-      return cNeed(
+      return needAll(
         [subIn("LetCarIn", "FlashGreen"), "Use FlashGreen inside LetCarIn."],
         [R.rises("GreenLight", 0, 14) >= 3, "FlashGreen should flash the GreenLight 3 times."],
       );
     },
   ],
-  doors: [() => cNeed([usesSub("OpenDoors"), "Make a subprogram called OpenDoors and use it."])],
+  doors: [() => needAll([usesSub("OpenDoors"), "Make a subprogram called OpenDoors and use it."])],
   alarm: [
-    () => cNeed([usesSub("SoundAlarm"), "Make a subprogram called SoundAlarm and use it."]),
+    () => needAll([usesSub("SoundAlarm"), "Make a subprogram called SoundAlarm and use it."]),
     () =>
-      cNeed(
+      needAll(
         [usesSub("EntryDelay"), "Make a subprogram called EntryDelay and use it."],
         [usesSub("SoundAlarm"), "Use SoundAlarm after EntryDelay."],
       ),
   ],
   wash: [
     () =>
-      cNeed(
+      needAll(
         [usesSub("Fill"), "Make a subprogram called Fill and use it."],
         [usesSub("Spin"), "Make a subprogram called Spin and use it."],
         [usesSub("Drain"), "Make a subprogram called Drain and use it."],
       ),
     () => {
-      const c = (k) => S.n.filter((n) => n.t == "sub" && n.c == k).length;
-      return cNeed(
+      const c = (k) => flow.n.filter((n) => n.t == "sub" && n.c == k).length;
+      return needAll(
         [
           usesSub("Fill") && usesSub("Spin") && usesSub("Drain"),
           "Use your Fill, Spin and Drain subprograms.",
@@ -1133,16 +1142,16 @@ const CHKB = {
   ],
   lift: [
     () =>
-      cNeed(
+      needAll(
         [usesSub("GoToG"), "Make a subprogram called GoToG and use it."],
         [usesSub("GoTo2"), "Make a subprogram called GoTo2 and use it."],
       ),
-    () => cNeed([usesSub("GoTo1"), "Make a subprogram called GoTo1 and use it."]),
+    () => needAll([usesSub("GoTo1"), "Make a subprogram called GoTo1 and use it."]),
   ],
   rail: [
-    () => cNeed([usesSub("FlashReds"), "Make a subprogram called FlashReds and use it."]),
+    () => needAll([usesSub("FlashReds"), "Make a subprogram called FlashReds and use it."]),
     () =>
-      cNeed(
+      needAll(
         [usesSub("CloseCrossing"), "Make a subprogram called CloseCrossing and use it."],
         [usesSub("OpenCrossing"), "Make a subprogram called OpenCrossing and use it."],
       ),
@@ -1161,24 +1170,24 @@ const BONUS_ALSO = {
   rail: [3, 4],
 };
 function checkChallenge(gi) {
-  const L = CH[S.m] || [],
+  const L = MAIN_CHALLENGES[flow.m] || [],
     n = L.length;
   try {
-    if (S.n.length < 2) return cNO("Build your flowchart first, then check it.");
-    const nn = n + (CHB[S.m] || []).length;
+    if (flow.n.length < 2) return failCheck("Build your flowchart first, then check it.");
+    const nn = n + (BONUS_CHALLENGES[flow.m] || []).length;
     if (gi >= nn) {
-      const g = (BUGS[S.m] || [])[gi - nn];
-      if (!g) return cNO("This can’t be checked automatically.");
+      const g = (BUG_CHALLENGES[flow.m] || [])[gi - nn];
+      if (!g) return failCheck("This can’t be checked automatically.");
       if (g.chk == "liftSafe") {
-        const R = vrun(
+        const R = virtualRun(
           [
             [1, { Call2: true }],
             [20, { CallG: true }],
           ],
           40,
         );
-        return errOr(R, () =>
-          cNeed(
+        return unlessError(R, () =>
+          needAll(
             [
               !R.ever((s) => s.o.Doors && (s.o.MotorUp || s.o.MotorDown), 0, 40),
               "The lift still moves with its doors open.",
@@ -1190,26 +1199,28 @@ function checkChallenge(gi) {
           ),
         );
       }
-      const r = CHK[S.m][g.chk]();
-      return r.ok ? r : cNO(r.m);
+      const r = MAIN_CHECKS[flow.m][g.chk]();
+      return r.ok ? r : failCheck(r.m);
     }
     if (gi < n) {
-      const f = (CHK[S.m] || [])[gi];
-      return f ? f() : cNO("This challenge can’t be checked automatically.");
+      const f = (MAIN_CHECKS[flow.m] || [])[gi];
+      return f ? f() : failCheck("This challenge can’t be checked automatically.");
     }
     const b = gi - n,
-      f = (CHKB[S.m] || [])[b];
-    if (!f) return cNO("This challenge can’t be checked automatically.");
+      f = (BONUS_CHECKS[flow.m] || [])[b];
+    if (!f) return failCheck("This challenge can’t be checked automatically.");
     const r = f();
     if (!r.ok) return r;
-    const also = (BONUS_ALSO[S.m] || [])[b];
+    const also = (BONUS_ALSO[flow.m] || [])[b];
     if (also != null) {
-      const r2 = CHK[S.m][also]();
+      const r2 = MAIN_CHECKS[flow.m][also]();
       if (!r2.ok)
-        return cNO("Your subprograms are there, but the mimic doesn’t work properly yet: " + r2.m);
+        return failCheck(
+          "Your subprograms are there, but the mimic doesn’t work properly yet: " + r2.m,
+        );
     }
-    return cOK();
+    return passCheck();
   } catch (e) {
-    return cNO("Something went wrong while checking: " + e.message);
+    return failCheck("Something went wrong while checking: " + e.message);
   }
 }

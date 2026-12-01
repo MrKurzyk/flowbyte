@@ -21,7 +21,7 @@ function filesUI() {
     ? ks
         .map(
           (k) =>
-            `<div class="fi"><div class="fh"><input class="fn" data-f="${esc(k)}" value="${esc(k)}" aria-label="File name" spellcheck="false"><button class="fx" data-f="${esc(k)}" title="Delete this file" aria-label="Delete ${esc(k)}">✕</button></div><textarea data-f="${esc(k)}" rows="${Math.min(8, Math.max(2, (FILES[k].match(/\n/g) || []).length + 1))}" spellcheck="false" aria-label="Contents of ${esc(k)}">${esc(FILES[k])}</textarea></div>`,
+            `<div class="fi"><div class="fh"><input class="fn" data-f="${escapeHtml(k)}" value="${escapeHtml(k)}" aria-label="File name" spellcheck="false"><button class="fx" data-f="${escapeHtml(k)}" title="Delete this file" aria-label="Delete ${escapeHtml(k)}">✕</button></div><textarea data-f="${escapeHtml(k)}" rows="${Math.min(8, Math.max(2, (FILES[k].match(/\n/g) || []).length + 1))}" spellcheck="false" aria-label="Contents of ${escapeHtml(k)}">${escapeHtml(FILES[k])}</textarea></div>`,
         )
         .join("")
     : `<p class="mut" style="margin:0;padding:8px 10px;font-size:12.5px">No files yet. Programs that use <code>open()</code> read and write files here. Nothing is saved to your device.</p>`;
@@ -64,55 +64,55 @@ $("#fnew").onclick = () => {
 };
 filesUI();
 /* ---- teacher task links ---- */
-let TASK = null;
+let currentTask = null;
 const taskKey = (m) => "flowbyte-task-" + m;
 const TASKS = {};
 function taskLoad(m) {
-  TASK = TASKS[m] || null;
+  currentTask = TASKS[m] || null;
 }
 function taskUI() {
-  const L = CH[S.m] || [],
-    B = CHB[S.m] || [];
+  const L = MAIN_CHALLENGES[flow.m] || [],
+    B = BONUS_CHALLENGES[flow.m] || [];
   $("#tch").innerHTML =
     `<option value="-1">Any (no challenge)</option>` +
-    L.map((c, i) => `<option value="${i}">${i + 1}. ${esc(c.t)}</option>`).join("") +
-    B.map((c, i) => `<option value="${L.length + i}">Bonus ${i + 1}. ${esc(c.t)}</option>`).join(
-      "",
-    );
+    L.map((c, i) => `<option value="${i}">${i + 1}. ${escapeHtml(c.t)}</option>`).join("") +
+    B.map(
+      (c, i) => `<option value="${L.length + i}">Bonus ${i + 1}. ${escapeHtml(c.t)}</option>`,
+    ).join("");
 }
 $("#save").addEventListener("click", () => {
-  if (!GC) taskUI();
+  if (!isGcse) taskUI();
 });
 $("#tmk").onclick = async () => {
   const gi = +$("#tch").value,
     msg = $("#tmsg").value.trim().slice(0, 200),
     empty = $("#temp").checked;
   const o = {
-    m: S.m,
-    n: empty ? [{ id: "s", t: "start", x: 60, y: 40 }] : S.n,
-    e: empty ? [] : S.e,
-    act: S.act,
-    cs: empty ? {} : S.cs,
-    vars: S.vars,
+    m: flow.m,
+    n: empty ? [{ id: "s", t: "start", x: 60, y: 40 }] : flow.n,
+    e: empty ? [] : flow.e,
+    act: flow.act,
+    cs: empty ? {} : flow.cs,
+    vars: flow.vars,
     task: { gi, msg },
   };
-  const c = await zEnc(o);
+  const c = await compressSave(o);
   $("#lk").value = location.href.split("#")[0] + "#" + c;
   $("#lk").select();
-  st("Task link made. Copy it and share it with your class.");
+  setStatus("Task link made. Copy it and share it with your class.");
 };
 function taskApply(t) {
   if (!t || typeof t != "object") return;
   const gi = Math.max(-1, Math.min(40, Math.floor(+t.gi) || 0)),
     msg = String(t.msg || "").slice(0, 200);
-  TASK = { gi, msg };
-  TASKS[S.m] = TASK;
-  const n = (CH[S.m] || []).length;
-  chFor = S.m;
+  currentTask = { gi, msg };
+  TASKS[flow.m] = currentTask;
+  const n = (MAIN_CHALLENGES[flow.m] || []).length;
+  challengeMimic = flow.m;
   if (gi >= 0) {
-    chTab = gi >= n ? 1 : 0;
-    chSel = gi >= n ? gi - n : gi;
+    challengeTab = gi >= n ? 1 : 0;
+    challengeSelected = gi >= n ? gi - n : gi;
   }
-  chRender();
-  st(msg ? "Your teacher set this task: " + msg : "Your teacher set this task.");
+  renderChallenges();
+  setStatus(msg ? "Your teacher set this task: " + msg : "Your teacher set this task.");
 }

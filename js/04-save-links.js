@@ -2,26 +2,26 @@
 
 /* python */
 /* save link */
-const encObj = () =>
-  GC
+const saveObject = () =>
+  isGcse
     ? {
         md: "g",
-        n: S.n,
-        e: S.e,
-        act: S.act,
-        cs: S.cs,
+        n: flow.n,
+        e: flow.e,
+        act: flow.act,
+        cs: flow.cs,
         code: $("#code").value,
         ...(Object.keys(FILES).length ? { files: FILES } : {}),
       }
-    : { m: S.m, n: S.n, e: S.e, act: S.act, cs: S.cs, vars: S.vars };
-const enc = () =>
-  btoa(unescape(encodeURIComponent(JSON.stringify(encObj()))))
+    : { m: flow.m, n: flow.n, e: flow.e, act: flow.act, cs: flow.cs, vars: flow.vars };
+const encodeSave = () =>
+  btoa(unescape(encodeURIComponent(JSON.stringify(saveObject()))))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 /* short links: deflate the JSON (old uncompressed links still open) */
-const ZC = {};
-async function zEnc(o) {
+const zipCache = {};
+async function compressSave(o) {
   const j = JSON.stringify(o);
   if (!window.CompressionStream)
     return btoa(unescape(encodeURIComponent(j)))
@@ -35,7 +35,7 @@ async function zEnc(o) {
     bin += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
   return "z" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-async function zDec(h) {
+async function decompressSave(h) {
   let t = h.slice(1).replace(/-/g, "+").replace(/_/g, "/");
   while (t.length % 4) t += "=";
   const bin = atob(t),
@@ -43,14 +43,14 @@ async function zDec(h) {
     st_ = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return JSON.parse(await new Response(st_).text());
 }
-function dec(h) {
-  if (ZC[h]) return ZC[h];
+function decodeSave(h) {
+  if (zipCache[h]) return zipCache[h];
   if (h[0] == "z") throw Error("compressed");
   h = h.replace(/-/g, "+").replace(/_/g, "/");
   while (h.length % 4) h += "=";
   return JSON.parse(decodeURIComponent(escape(atob(h))));
 }
-const MIG = {
+const NAME_MIGRATIONS = {
   cross: {
     CarRed: "RedLight",
     CarAmber: "AmberLight",
@@ -101,7 +101,7 @@ const MIG = {
   },
 };
 function migNames(S) {
-  const mp = MIG[S.m];
+  const mp = NAME_MIGRATIONS[S.m];
   if (!mp) return;
   const r = (v) => mp[v] || v,
     rx = new RegExp("\\b(" + Object.keys(mp).join("|") + ")\\b", "g"),
@@ -120,7 +120,7 @@ function migNames(S) {
       }
     }),
   );
-  const f = mmOf(S.m);
+  const f = mimicModel(S.m);
   f.lamps.forEach((q) => {
     if (!m.lamps.some((z) => z.o == q.o)) m.lamps.push({ ...q });
   });
@@ -129,46 +129,46 @@ function migNames(S) {
   });
   Object.assign(m.latch, f.latch);
 }
-function loadCode(h, auto) {
-  if (h[0] == "z" && !ZC[h]) {
+function loadFromLink(h, auto) {
+  if (h[0] == "z" && !zipCache[h]) {
     if (!window.DecompressionStream) {
-      st("This browser is too old to open that link.");
+      setStatus("This browser is too old to open that link.");
       return false;
     }
-    zDec(h)
+    decompressSave(h)
       .then((o) => {
-        ZC[h] = o;
-        if (loadCode(h, auto)) {
+        zipCache[h] = o;
+        if (loadFromLink(h, auto)) {
           document.body.classList.remove("home");
           histReset();
-          st(o && o.task ? $("#st").textContent : "Flowchart opened.");
+          setStatus(o && o.task ? $("#st").textContent : "Flowchart opened.");
         }
       })
-      .catch(() => st("That link couldn’t be opened."));
+      .catch(() => setStatus("That link couldn’t be opened."));
     return true;
   }
   try {
-    const o = dec(h);
+    const o = decodeSave(h);
     if (o && o.md == "g" && Array.isArray(o.n)) {
-      gLoad(o);
+      loadGcseFlow(o);
       return true;
     }
-    if (GC) setMode(false);
+    if (isGcse) setMode(false);
     if (!o || !Array.isArray(o.n) || !Array.isArray(o.e)) throw 0;
-    S = { m: D[o.m] ? o.m : "cross", n: o.n, e: o.e };
-    S.mm = cleanMM(o.mm, S.m);
-    S.cs = o.cs && typeof o.cs == "object" ? o.cs : {};
-    S.act = o.act || "Main";
-    S.vars = Array.isArray(o.vars) ? o.vars : [];
+    flow = { m: MIMICS[o.m] ? o.m : "cross", n: o.n, e: o.e };
+    flow.mm = cleanMM(o.mm, flow.m);
+    flow.cs = o.cs && typeof o.cs == "object" ? o.cs : {};
+    flow.act = o.act || "Main";
+    flow.vars = Array.isArray(o.vars) ? o.vars : [];
     try {
-      migNames(S);
+      migNames(flow);
     } catch (e) {}
-    delete S.cs[S.act];
-    if (S.m == "light" && !(S.mm.ver >= 3) && !S.mm.lamps.some((l) => l.o == "Foghorn")) {
-      S.mm.lamps.forEach((l) => {
+    delete flow.cs[flow.act];
+    if (flow.m == "light" && !(flow.mm.ver >= 3) && !flow.mm.lamps.some((l) => l.o == "Foghorn")) {
+      flow.mm.lamps.forEach((l) => {
         if (l.o == "Motor") l.o = "Foghorn";
       });
-      [S, ...Object.values(S.cs)].forEach((C) =>
+      [flow, ...Object.values(flow.cs)].forEach((C) =>
         C.n.forEach((n) => {
           if (n.t == "out" && n.o)
             n.o.forEach((x) => {
@@ -177,66 +177,66 @@ function loadCode(h, auto) {
         }),
       );
     }
-    if (!(S.mm.ver >= 3) && S.m != "blank") {
-      const f = mmOf(S.m);
-      S.mm.lamps.forEach((l) => {
+    if (!(flow.mm.ver >= 3) && flow.m != "blank") {
+      const f = mimicModel(flow.m);
+      flow.mm.lamps.forEach((l) => {
         const q = f.lamps.find((z) => z.o == l.o);
         if (q) Object.assign(l, { x: q.x, y: q.y, r: q.r, ic: q.ic, sd: q.sd });
       });
       f.lamps.forEach((q) => {
-        if (!S.mm.lamps.some((z) => z.o == q.o)) S.mm.lamps.push({ ...q });
+        if (!flow.mm.lamps.some((z) => z.o == q.o)) flow.mm.lamps.push({ ...q });
       });
-      S.mm.inps.forEach((i) => {
+      flow.mm.inps.forEach((i) => {
         const q = f.inps.find((z) => z.k == i.k);
         if (q) Object.assign(i, { x: q.x, y: q.y, r: q.r, bg: q.bg });
       });
-      S.mm.ver = 3;
+      flow.mm.ver = 3;
     }
-    S.mm.lamps.forEach((l) => {
+    flow.mm.lamps.forEach((l) => {
       if (l.ic == null) l.ic = "";
     });
-    S.mm.inps.forEach((i) => {
+    flow.mm.inps.forEach((i) => {
       if (i.x == null) {
-        const b = mmOf(S.m).inps.find((q) => q.k == i.k);
+        const b = mimicModel(flow.m).inps.find((q) => q.k == i.k);
         if (b) Object.assign(i, { x: b.x, y: b.y, r: b.r, bg: b.bg });
       }
     });
-    S.n.forEach((n) => {
+    flow.n.forEach((n) => {
       n.x = Math.round(n.x / 10) * 10;
       n.y = Math.round(n.y / 10) * 10;
       if (n.t == "out" && !n.o) n.o = [{ a: n.a, v: n.v }];
     });
-    $("#mm").value = S.m;
+    $("#mm").value = flow.m;
     reset();
     if (o.task && !auto) taskApply(o.task);
     return true;
   } catch (e) {
-    st("That link couldn’t be opened.");
+    setStatus("That link couldn’t be opened.");
     return false;
   }
 }
 function reset() {
   $("#chk").hidden = true;
-  chkBad = new Set();
-  mergeCS(S);
+  checkBadIds = new Set();
+  mergeCharts(flow);
   setTimeout(histReset, 0);
   halt();
-  out = {};
-  inp = {};
-  sel = null;
-  sl = null;
-  ms = new Set();
-  box = null;
-  pend = null;
+  liveOutputs = {};
+  liveInputs = {};
+  selectedId = null;
+  selectedLamp = null;
+  selectedIds = new Set();
+  selectBox = null;
+  pendingArrow = null;
   mimicSetup();
-  vals = {};
+  varValues = {};
   varsUI();
   draw();
-  insp();
+  showInspector();
   tabs();
 }
 $("#save").onclick = async () => {
-  const c = await zEnc(encObj());
+  const c = await compressSave(saveObject());
   dirty = false;
   try {
     history.replaceState(null, "", "#" + c);
@@ -252,31 +252,31 @@ $("#save").onclick = async () => {
 };
 $("#cp").onclick = () =>
   navigator.clipboard.writeText($("#lk").value).then(
-    () => st("Link copied. Anyone with it can open your flowchart."),
+    () => setStatus("Link copied. Anyone with it can open your flowchart."),
     () => {
       $("#lk").select();
-      st("Press Ctrl+C (or Cmd+C) to copy the link.");
+      setStatus("Press Ctrl+C (or Cmd+C) to copy the link.");
     },
   );
 $("#lb").onclick = () => {
   const v = $("#ld").value.trim(),
     i = v.indexOf("#"),
     c = i >= 0 ? v.slice(i + 1) : v;
-  if (c && loadCode(c)) {
-    st("Flowchart opened.");
+  if (c && loadFromLink(c)) {
+    setStatus("Flowchart opened.");
     $("#sv").hidden = true;
   }
 };
 addEventListener("hashchange", () => {
   const h = location.hash.slice(1);
-  if (h.length > 20) loadCode(h);
+  if (h.length > 20) loadFromLink(h);
 });
 
 addEventListener("pointercancel", () => {
-  tpan = null;
-  if (box || drag) {
-    box = null;
-    drag = null;
+  touchPan = null;
+  if (selectBox || blockDrag) {
+    selectBox = null;
+    blockDrag = null;
     draw();
   }
 });

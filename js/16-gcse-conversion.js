@@ -3,28 +3,28 @@
 /* ---- charts on one canvas ---- */
 function chartList() {
   const r = [];
-  S.n.forEach((n) => {
+  flow.n.forEach((n) => {
     if (n.t == "start") r.push({ name: n.nm || "Main", st: n });
     else if (n.t == "gT" && !n.e) r.push({ name: startName(n.tx) || "Main", st: n });
   });
   return r;
 }
-function compOf(id) {
+function connectedBlocks(id) {
   const seen = new Set([id]),
     q = [id];
   while (q.length) {
     const x = q.shift();
-    S.e.forEach((e) => {
-      if (e.f == x && !seen.has(e.t) && byId(e.t)) {
+    flow.e.forEach((e) => {
+      if (e.f == x && !seen.has(e.t) && nodeById(e.t)) {
         seen.add(e.t);
         q.push(e.t);
       }
     });
   }
-  return S.n.filter((n) => seen.has(n.id));
+  return flow.n.filter((n) => seen.has(n.id));
 }
 function tabs() {}
-function mergeCS(T) {
+function mergeCharts(T) {
   const cs = T.cs || {};
   if (!Object.keys(cs).length && (T.act || "Main") == "Main") return;
   const all = { ...cs, [T.act || "Main"]: { n: T.n || [], e: T.e || [] } },
@@ -35,7 +35,7 @@ function mergeCS(T) {
     if (k == "Main") continue;
     const c = all[k];
     if (!c || !Array.isArray(c.n)) continue;
-    const ox = n.length ? Math.max(...n.map((q) => q.x)) + W + 120 : 30,
+    const ox = n.length ? Math.max(...n.map((q) => q.x)) + blockWidth + 120 : 30,
       mnx = c.n.length ? Math.min(...c.n.map((q) => q.x)) : 0,
       dx = Math.round((ox - mnx) / 10) * 10,
       id = (x) => k + "~" + x;
@@ -59,16 +59,16 @@ function placeCharts(charts) {
   for (const k of order) {
     const c = charts[k];
     if (!c) continue;
-    const ox = n.length ? Math.max(...n.map((q) => q.x)) + W + 140 : 70,
+    const ox = n.length ? Math.max(...n.map((q) => q.x)) + blockWidth + 140 : 70,
       mnx = c.n.length ? Math.min(...c.n.map((q) => q.x)) : 30,
       dx = Math.round((ox - mnx) / 10) * 10;
     c.n.forEach((q) => n.push({ ...q, x: q.x + dx }));
     e.push(...c.e);
   }
-  S.n = n;
-  S.e = e;
-  S.cs = {};
-  S.act = "Main";
+  flow.n = n;
+  flow.e = e;
+  flow.cs = {};
+  flow.act = "Main";
 }
 function framesSvg() {
   const ch = chartList();
@@ -76,18 +76,18 @@ function framesSvg() {
   let h = "";
   const used = new Set();
   ch.forEach((c) => {
-    const ns = compOf(c.st.id).filter((n) => !used.has(n.id));
+    const ns = connectedBlocks(c.st.id).filter((n) => !used.has(n.id));
     ns.forEach((n) => used.add(n.id));
     if (!ns.length) return;
     const x0 = Math.min(...ns.map((n) => n.x)) - 16,
       y0 = Math.max(2, Math.min(...ns.map((n) => n.y)) - 30),
-      x1 = Math.max(...ns.map((n) => n.x + W)) + 16,
-      y1 = Math.max(...ns.map((n) => n.y + hh(n))) + 18;
+      x1 = Math.max(...ns.map((n) => n.x + blockWidth)) + 16,
+      y1 = Math.max(...ns.map((n) => n.y + blockHeight(n))) + 18;
     const title =
       c.name == "Main"
         ? "Main program"
-        : (GC ? "Subroutine: " : "Subprogram: ") + (GC ? c.st.tx || c.name : c.name);
-    h += `<g class="frm"><rect class="frb" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="12"/><text class="frt" data-fr="${esc(c.st.id)}" x="${x0 + 10}" y="${y0 + 16}"><title>Drag to move this whole flowchart</title>${esc(title)}</text></g>`;
+        : (isGcse ? "Subroutine: " : "Subprogram: ") + (isGcse ? c.st.tx || c.name : c.name);
+    h += `<g class="frm"><rect class="frb" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="12"/><text class="frt" data-fr="${escapeHtml(c.st.id)}" x="${x0 + 10}" y="${y0 + 16}"><title>Drag to move this whole flowchart</title>${escapeHtml(title)}</text></g>`;
   });
   return h;
 }
@@ -96,32 +96,38 @@ function newSub() {
   let k = 1;
   while (names.has("Sub" + k)) k++;
   const nm = "Sub" + k;
-  const ox = S.n.length ? Math.round((Math.max(...S.n.map((q) => q.x)) + W + 120) / 10) * 10 : 30,
+  const ox = flow.n.length
+      ? Math.round((Math.max(...flow.n.map((q) => q.x)) + blockWidth + 120) / 10) * 10
+      : 30,
     y0 = 40,
     a = "n" + Date.now().toString(36),
     b = a + "e";
-  if (GC)
-    S.n.push(
+  if (isGcse)
+    flow.n.push(
       { id: a, t: "gT", tx: nm + "()", x: ox, y: y0 },
-      { id: b, t: "gT", e: 1, tx: "End", x: ox, y: y0 + R },
+      { id: b, t: "gT", e: 1, tx: "End", x: ox, y: y0 + rowSpacing },
     );
-  else S.n.push({ id: a, t: "start", nm, x: ox, y: y0 }, { id: b, t: "end", x: ox, y: y0 + R });
-  S.e.push({ f: a, p: "next", t: b });
-  sel = a;
-  ms = new Set([a]);
+  else
+    flow.n.push(
+      { id: a, t: "start", nm, x: ox, y: y0 },
+      { id: b, t: "end", x: ox, y: y0 + rowSpacing },
+    );
+  flow.e.push({ f: a, p: "next", t: b });
+  selectedId = a;
+  selectedIds = new Set([a]);
   draw();
-  insp();
+  showInspector();
   const cv = $("#cv");
   cv.scrollLeft = Math.max(0, ox - 60);
-  st(
-    GC
+  setStatus(
+    isGcse
       ? `New subroutine added on the right. Change "${nm}()" to its name and parameters.`
       : `New subprogram added on the right. Rename it in the bar above.`,
   );
 }
 
 /* ---- code -> flowchart ---- */
-function genCharts(P, src) {
+function codeToCharts(P, src) {
   const defs = new Set(P.body.filter((s) => s.k == "def").map((s) => s.name)),
     charts = {},
     notes = new Set(),
@@ -165,7 +171,7 @@ function genCharts(P, src) {
     const pre = (name == "Main" ? "@m" : "@f" + name) + "_";
     const mk = (t, tx, c, r, ln, x) => {
       const id = pre + u++;
-      C.n.push({ id, t, tx, x: 30 + c * G, _r: r, ...(ln ? { ln } : {}), ...(x || {}) });
+      C.n.push({ id, t, tx, x: 30 + c * colSpacing, _r: r, ...(ln ? { ln } : {}), ...(x || {}) });
       return id;
     };
     const link = (ends, to) => ends.forEach(([f, p]) => C.e.push({ f, p, t: to }));
@@ -312,13 +318,13 @@ function genCharts(P, src) {
     }
     const rows = [];
     C.n.forEach((n) => {
-      rows[n._r] = Math.max(rows[n._r] || 0, hh(n));
+      rows[n._r] = Math.max(rows[n._r] || 0, blockHeight(n));
     });
     let y = 40;
     const ry = [];
     for (let i = 0; i < rows.length; i++) {
       ry[i] = y;
-      y += (rows[i] || H) + 50;
+      y += (rows[i] || BLOCK_H) + 50;
     }
     C.n.forEach((n) => {
       n.y = ry[n._r];
@@ -352,8 +358,8 @@ function genCharts(P, src) {
             "Flowcharts don't show import lines, so names made with 'as' won't work when you run the flowchart. Use plain import random instead.",
           );
         for (const m of st.from ? [st.from] : (st.mods || []).map((x) => x[0]))
-          if (!MODS[m])
-            throw new PyErr(
+          if (!MODULES[m])
+            throw new PyError(
               "ModuleNotFoundError",
               `No module named '${m}'. You can use random, math and time here.`,
               st.ln,
@@ -367,7 +373,7 @@ function genCharts(P, src) {
 }
 
 /* ---- flowchart -> code ---- */
-function emitChart(C, isFn, base) {
+function chartToLines(C, isFn, base) {
   const by = (id) => C.n.find((n) => n.id == id),
     nx = (id, p) => {
       const e = C.e.find((e) => e.f == id && e.p == p);
@@ -429,7 +435,7 @@ function emitChart(C, isFn, base) {
       }
     return best;
   };
-  const cond = (n) => normCond(n.tx) || "True";
+  const cond = (n) => normaliseCondition(n.tx) || "True";
   const neg = (c) => {
     const m = /^([^<>=!]+?)\s*(==|!=|<=|>=|<|>)\s*([^<>=!]+)$/.exec(c);
     if (m && !/\b(and|or|not|in|if)\b/.test(c))
@@ -442,7 +448,7 @@ function emitChart(C, isFn, base) {
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean)
-      .map((l) => (n.t == "gIO" ? normIO(l) : l));
+      .map((l) => (n.t == "gIO" ? normaliseIO(l) : l));
   const out = [],
     done = new Set();
   function seq(id, stop, ind, L, first) {
@@ -556,7 +562,7 @@ function emitChart(C, isFn, base) {
 const allCharts = () => {
   const o = {};
   chartList().forEach((c) => {
-    if (!o[c.name]) o[c.name] = { n: S.n, e: S.e, st: c.st };
+    if (!o[c.name]) o[c.name] = { n: flow.n, e: flow.e, st: c.st };
   });
   return o;
 };
@@ -566,16 +572,16 @@ function chartToPy() {
   for (const f of Object.keys(ch).filter((k) => k != "Main")) {
     const C = ch[f];
     L.push(`def ${f}(${fnParams(C.st.tx).join(", ")}):`);
-    const b = emitChart(C, true, "    ");
+    const b = chartToLines(C, true, "    ");
     L.push(...(b.length ? b : ["    pass"]), "", "");
   }
-  if (ch.Main) L.push(...emitChart(ch.Main, false, ""));
+  if (ch.Main) L.push(...chartToLines(ch.Main, false, ""));
   let code = L.join("\n").replace(/\n+$/, "") + "\n";
   if (/\bmath\./.test(code)) code = "import math\n" + code;
   if (/\brandom\./.test(code)) code = "import random\n" + code;
   {
     const fr = {},
-      cands = [...Object.entries(BARE), ["random", "random"]];
+      cands = [...Object.entries(BARE_IMPORTS), ["random", "random"]];
     for (const [nm, md] of cands) {
       const used =
         nm == "pi"

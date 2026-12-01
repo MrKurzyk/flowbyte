@@ -71,16 +71,16 @@ async function makePng() {
 }
 async function exportPng() {
   halt();
-  if (GC) gStop();
-  const keep = [sel, ms, pend];
-  sel = null;
-  ms = new Set();
-  pend = null;
+  if (isGcse) gcseStop();
+  const keep = [selectedId, selectedIds, pendingArrow];
+  selectedId = null;
+  selectedIds = new Set();
+  pendingArrow = null;
   draw();
   if (!$("#svg").getBBox().width) {
-    [sel, ms, pend] = keep;
+    [selectedId, selectedIds, pendingArrow] = keep;
     draw();
-    st("There’s nothing to copy yet.");
+    setStatus("There’s nothing to copy yet.");
     return;
   }
   const pr = makePng();
@@ -92,12 +92,12 @@ async function exportPng() {
     }
   } catch (e) {}
   try {
-    if (copied) st("Picture copied. Paste it into your document (Ctrl+V).");
+    if (copied) setStatus("Picture copied. Paste it into your document (Ctrl+V).");
     else imgShow(await pr);
   } catch (e) {
-    st("The picture couldn’t be made.");
+    setStatus("The picture couldn’t be made.");
   } finally {
-    [sel, ms, pend] = keep;
+    [selectedId, selectedIds, pendingArrow] = keep;
     draw();
   }
 }
@@ -107,7 +107,7 @@ function imgShow(blob) {
     u = URL.createObjectURL(blob);
   $("#imgi").src = u;
   d.showModal();
-  st("Right-click the picture and choose Copy image.");
+  setStatus("Right-click the picture and choose Copy image.");
   d.onclose = () => URL.revokeObjectURL(u);
 }
 $("#imgx").onclick = () => $("#imgd").close();

@@ -15,7 +15,7 @@ function themeBtns() {
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   themeBtns();
-  if (S && !document.body.classList.contains("home")) draw();
+  if (flow && !document.body.classList.contains("home")) draw();
 }
 document.documentElement.dataset.theme = "dark";
 themeBtns();

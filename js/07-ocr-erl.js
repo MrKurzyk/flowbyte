@@ -1,8 +1,8 @@
 /* FlowByte: OCR Exam Reference Language view of the Python code. */
 
 /* ---- OCR Exam Reference Language view ---- */
-function toERL(src) {
-  const ast = pyParse(src),
+function pythonToErl(src) {
+  const ast = parsePython(src),
     out = [],
     arrays = new Set(),
     fileVars = new Set(),
@@ -323,7 +323,7 @@ function toERL(src) {
   while (out.length && out[out.length - 1] === "") out.pop();
   return out.join("\n");
 }
-function erlHi(t) {
+function highlightErl(t) {
   const KW =
     /^(if|then|elseif|else|endif|while|endwhile|for|to|step|next|do|until|function|endfunction|procedure|endprocedure|return|array|global|const|AND|OR|NOT|MOD|DIV|switch|case|default|endswitch|break|continue)$/;
   return t
@@ -341,7 +341,7 @@ function erlHi(t) {
           /("(?:\\.|[^"\\])*")|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([^"\w]+)/g,
           (m, s, n, w, o) =>
             s
-              ? `<span class="hs">${esc(s)}</span>`
+              ? `<span class="hs">${escapeHtml(s)}</span>`
               : n
                 ? `<span class="hn">${n}</span>`
                 : w
@@ -354,15 +354,15 @@ function erlHi(t) {
                           )
                         ? `<span class="hf">${w}</span>`
                         : w
-                  : esc(o),
-        ) + (cm ? `<span class="hc">${esc(cm)}</span>` : "")
+                  : escapeHtml(o),
+        ) + (cm ? `<span class="hc">${escapeHtml(cm)}</span>` : "")
       );
     })
     .join("\n");
 }
-let erlOn = false;
+let erlVisible = false;
 function erlShow(on) {
-  erlOn = on;
+  erlVisible = on;
   $("#cbox").classList.toggle("erl", on);
   [
     ["#vpy", !on],
@@ -374,12 +374,12 @@ function erlShow(on) {
   if (on) erlUpd();
 }
 function erlUpd() {
-  if (!erlOn) return;
+  if (!erlVisible) return;
   const src = $("#code").value;
   let t;
   try {
     t = src.trim()
-      ? toERL(src)
+      ? pythonToErl(src)
       : "// Write some Python (or build a flowchart and press Flowchart → Code) to see it in OCR Exam Reference Language.";
   } catch (e) {
     t =
@@ -387,7 +387,7 @@ function erlUpd() {
       (e.message || e) +
       (e.ln ? " (line " + e.ln + ")" : "");
   }
-  $("#erlv").innerHTML = erlHi(t);
+  $("#erlv").innerHTML = highlightErl(t);
 }
 
 $("#vpy").onclick = () => erlShow(false);
