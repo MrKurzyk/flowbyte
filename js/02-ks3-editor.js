@@ -948,7 +948,8 @@ function node(block) {
         : "") +
       (selectedIds.has(block.id) ? " sel" : "") +
       (pendingArrow && pendingArrow.f == block.id ? " pend" : "") +
-      (block.blank ? " blank" : ""),
+      (block.blank ? " blank" : "") +
+      (mistakeIds.has(block.id) ? " look" : ""),
     isDecision = block.t == "dec" || block.t == "gD";
   const shape = isDecision
     ? `<polygon points="${blockWidth / 2},0 ${blockWidth},${blockHeight(block) / 2} ${blockWidth / 2},${blockHeight(block)} 0,${blockHeight(block) / 2}"/>`

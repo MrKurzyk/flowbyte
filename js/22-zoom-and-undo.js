@@ -97,6 +97,8 @@ function saveHistoryNow() {
     return scheduleHistory();
   const history = currentHistory(),
     snap = snapshot();
+  /* Once the student changes the flowchart, the mistake highlight no longer applies. */
+  if (mistakeIds.size && logicKey() != mistakeKey) clearMistake();
   if (snap !== checkKey && !$("#chk").hidden) {
     checkKey = snap;
     showCheck();

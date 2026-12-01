@@ -2,6 +2,9 @@
 
 /** The files a GCSE program can open (kept in memory only). Declared here because several files use it. */
 var FILES = {};
+/** Blocks highlighted after a failed challenge check, and the flowchart they were found in. */
+var mistakeIds = new Set(),
+  mistakeKey = "";
 /** Which mode is showing, the running GCSE program, each mode's saved flowchart, and the canvas zoom. */
 var isGcse = false,
   gcseRun = null,

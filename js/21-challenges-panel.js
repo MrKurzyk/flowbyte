@@ -363,6 +363,150 @@ let challengeMimic = null,
   challengeTab = 0,
   challengeSelected = null,
   challengeResults = {};
+/** A key for the flowchart's blocks and arrows, ignoring where the blocks are placed. */
+const logicKey = () => JSON.stringify([flow.n.map(({ x, y, ...rest }) => rest), flow.e, flow.vars]);
+/** Removes the mistake highlight. */
+function clearMistake() {
+  if (!mistakeIds.size) return;
+  mistakeIds = new Set();
+  draw();
+}
+/** Everyday words the challenge messages use for each mimic's inputs and outputs. */
+const MISTAKE_WORDS = {
+  light: { Lamp: ["flash", "flashes", "flashing"], NightSensor: ["night", "day", "daytime"] },
+  cross: { CrossButton: ["button"], RedLight: ["cars are on red"], GreenLight: ["cars on green"] },
+  green: {
+    Temperature: ["°c", "hot", "cold", "temperature"],
+    SoilMoisture: ["soil", "dry"],
+    Sprinkler: ["water", "watering"],
+  },
+  carpark: { FullSign: ["full sign"], FullSensor: ["full"], BarrierUp: ["barrier"] },
+  doors: { DoorMotor: ["door", "doors"], OutsideSensor: ["outside"], InsideSensor: ["inside"] },
+  alarm: { AlarmSet: ["alarm", "set", "unset"], Lights: ["lights"] },
+  wash: {
+    DrumMotor: ["drum", "spin"],
+    WaterValve: ["fill", "water"],
+    DrainPump: ["drain"],
+    WaterLevel: ["water reaches", "%"],
+    StartButton: ["start"],
+    DoorClosed: ["door"],
+  },
+  lift: {
+    MotorUp: ["motor", "go up", "up", "moves"],
+    MotorDown: ["motor", "down", "moves"],
+    LiftAtG: ["reaches floor g", "stop at floor g"],
+    LiftAt1: ["reaches floor 1", "stop at floor 1"],
+    LiftAt2: ["reaches floor 2", "stop at floor 2"],
+    Call1: ["call from floor 1"],
+    Call2: ["call from floor 2"],
+    CallG: ["call from floor g", "call from g"],
+  },
+  rail: {
+    BarrierDown: ["barrier"],
+    RedLeft: ["red", "flash"],
+    RedRight: ["red", "flash"],
+    TrainSensor: ["train"],
+  },
+};
+/** The ways a mimic input or output might be written in a message, e.g. GreenMan → "greenman", "green man". */
+function namePhrases(name, allNames) {
+  const words = name.replace(/([a-z])([A-Z0-9])/g, "$1 $2").toLowerCase(),
+    first = words.split(" ")[0],
+    phrases = [name.toLowerCase(), words];
+  /* A distinctive first word on its own, like "barrier" for BarrierUp. */
+  if (
+    first.length >= 4 &&
+    allNames.filter((other) => other.toLowerCase().startsWith(first)).length == 1
+  )
+    phrases.push(first);
+  phrases.push(...((MISTAKE_WORDS[flow.m] || {})[name] || []));
+  return [...new Set(phrases)];
+}
+/** Works out which blocks to point at after a failed check, and a sentence explaining why. */
+function findMistake(result) {
+  const run = lastVirtualRun;
+  if (run && run.errId && nodeById(run.errId))
+    return { ids: [run.errId], why: "Your flowchart stopped at the highlighted block." };
+  const message = (result.m || "").toLowerCase(),
+    mimic = MIMICS[flow.m],
+    inputNames = Object.keys(mimic.inp),
+    allNames = [...mimic.out, ...inputNames],
+    mentioned = (name) =>
+      namePhrases(name, allNames).some((phrase) =>
+        new RegExp(
+          "(^|[^a-z0-9])" + phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "s?(?![a-z0-9])",
+        ).test(message),
+      ),
+    outputs = mimic.out.filter(mentioned),
+    inputs = inputNames.filter(mentioned),
+    ids = flow.n
+      .filter(
+        (block) =>
+          (block.t == "out" && (block.o || []).some((value) => outputs.includes(value.a))) ||
+          (block.t == "dec" &&
+            inputs.some(
+              (name) => block.i == name || block.cv == name || (block.q || "").includes(name),
+            )) ||
+          (block.t == "end" && /\bend block/.test(message)),
+      )
+      /* Decisions first (they choose what happens), then at most four blocks in all. */
+      .sort((first, second) => (second.t == "dec") - (first.t == "dec"))
+      .slice(0, 4)
+      .map((block) => block.id);
+  if (!ids.length) {
+    if (outputs.length)
+      return {
+        ids: [],
+        why: "No block switches " + outputs.join(" or ") + " yet. Add an Output block for it.",
+      };
+    if (inputs.length)
+      return {
+        ids: [],
+        why: "No Decision block checks " + inputs.join(" or ") + " yet.",
+      };
+    return null;
+  }
+  const neverRan = run ? ids.filter((id) => !run.visited.has(id)) : [];
+  if (neverRan.length == ids.length)
+    return {
+      ids,
+      why:
+        (ids.length == 1 ? "The highlighted block never ran" : "The highlighted blocks never ran") +
+        " during the test. Check the arrows and decisions that lead to " +
+        (ids.length == 1 ? "it." : "them."),
+    };
+  /* Name only the inputs and outputs the highlighted blocks actually use. */
+  const chosen = ids.map(nodeById),
+    usedNames = [...outputs, ...inputs].filter((name) =>
+      chosen.some(
+        (block) =>
+          (block.o || []).some((value) => value.a == name) ||
+          block.i == name ||
+          block.cv == name ||
+          (block.q || "").includes(name),
+      ),
+    ),
+    subject =
+      usedNames.length > 1
+        ? usedNames.slice(0, -1).join(", ") + " and " + usedNames[usedNames.length - 1]
+        : usedNames[0] || "";
+  return {
+    ids,
+    why:
+      (ids.length == 1 ? "Look at the highlighted block" : "Look at the highlighted blocks") +
+      (subject ? " that " + (ids.length == 1 ? "uses " : "use ") + subject + "." : "."),
+  };
+}
+/** Scrolls the canvas so the first highlighted block is in view. */
+function showMistake() {
+  const block = nodeById([...mistakeIds][0]);
+  if (!block) return;
+  $("#cv").scrollTo({
+    left: Math.max(0, block.x * zoom - 120),
+    top: Math.max(0, block.y * zoom - 120),
+    behavior: "smooth",
+  });
+}
 /** Draws the challenges panel: Main/Bonus/Bugs tabs, the numbered challenge buttons and the current challenge card with its hint, check button and teacher answer. */
 function renderChallenges() {
   const mainList = MAIN_CHALLENGES[flow.m],
@@ -453,7 +597,7 @@ function renderChallenges() {
       ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${currentTask.msg ? escapeHtml(currentTask.msg) : ""}${currentTask.gi >= 0 ? (currentTask.msg ? " " : "") + challengeName(currentTask.gi) + ": " + escapeHtml(challengeTitle(currentTask.gi)) : ""}</p>`
       : "") +
     `<div class="chs">${list.map((challenge, index) => `<button class="chc${done[listOffset + index] ? " dn" : ""}${index == challengeSelected ? " sel" : ""}${currentTask && currentTask.gi == listOffset + index ? " tk" : ""}" data-cs="${index}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][challengeTab]} ${index + 1}${done[listOffset + index] ? ", done" : ""}" aria-current="${index == challengeSelected}">${done[listOffset + index] ? "✓" : numberPrefix + (index + 1)}</button>`).join("")}${challengeTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
-    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${done[globalIndex] ? " dn" : ""}"><span class="chlab">${isBug ? "Fix this" : challengeTab == 1 ? "Bonus task" : "Your task"}</span><div class="cth"><b>${numberPrefix}${challengeSelected + 1}. ${escapeHtml(current.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${mainCount}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(current.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(current.h)}</p>${challengeResults[flow.m + globalIndex] ? `<p class="chr ${challengeResults[flow.m + globalIndex].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + globalIndex].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + globalIndex].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd pri${done[globalIndex] ? " on" : ""}" title="Test your flowchart on this challenge">${done[globalIndex] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
+    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${done[globalIndex] ? " dn" : ""}"><span class="chlab">${isBug ? "Fix this" : challengeTab == 1 ? "Bonus task" : "Your task"}</span><div class="cth"><b>${numberPrefix}${challengeSelected + 1}. ${escapeHtml(current.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${mainCount}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(current.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(current.h)}</p>${challengeResults[flow.m + globalIndex] ? `<p class="chr ${challengeResults[flow.m + globalIndex].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + globalIndex].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + globalIndex].m) + (challengeResults[flow.m + globalIndex].look ? `<span class="chlook">👀 ${escapeHtml(challengeResults[flow.m + globalIndex].look)}${mistakeIds.size ? ` <button class="chsm">Show me</button>` : ""}</span>` : "")}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd pri${done[globalIndex] ? " on" : ""}" title="Test your flowchart on this challenge">${done[globalIndex] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
   const panelEl = $("#chl");
   $("#chtabs")
     .querySelectorAll("[data-ct]")
@@ -462,6 +606,7 @@ function renderChallenges() {
         (tabEl.onclick = () => {
           challengeTab = +tabEl.dataset.ct;
           challengeSelected = null;
+          clearMistake();
           renderChallenges();
         }),
     );
@@ -469,6 +614,7 @@ function renderChallenges() {
     (numberEl) =>
       (numberEl.onclick = () => {
         challengeSelected = +numberEl.dataset.cs;
+        clearMistake();
         renderChallenges();
       }),
   );
@@ -524,6 +670,10 @@ function renderChallenges() {
       };
   }
   {
+    const showButton = panelEl.querySelector(".chsm");
+    if (showButton) showButton.onclick = showMistake;
+  }
+  {
     const nextButton = panelEl.querySelector(".chn");
     if (nextButton)
       nextButton.onclick = () => {
@@ -539,8 +689,19 @@ function renderChallenges() {
     stopRun();
     liveOutputs = {};
     paintMimic();
+    lastVirtualRun = null;
     const result = checkChallenge(globalIndex);
     challengeResults[flow.m + globalIndex] = result;
+    mistakeIds = new Set();
+    if (!result.ok) {
+      const mistake = findMistake(result);
+      if (mistake) {
+        result.look = mistake.why;
+        mistakeIds = new Set(mistake.ids);
+        mistakeKey = logicKey();
+      }
+    }
+    draw();
     const doneList = getChallengeDone();
     if (result.ok && !doneList[globalIndex]) {
       doneList[globalIndex] = true;

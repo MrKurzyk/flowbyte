@@ -43,6 +43,8 @@ function virtualRun(events, seconds, options) {
     chartName = "Main",
     cur = null,
     steps = 0;
+  /* Which blocks ran during the test, so a failed challenge can point at the right place. */
+  const visited = new Set();
   /** Applies any input changes that are due. */
   const applyEvents = () => {
     while (nextEvent < events.length && events[nextEvent][0] <= time + 1e-9) {
@@ -92,6 +94,7 @@ function virtualRun(events, seconds, options) {
       steps++;
       const block = nodeById(cur);
       if (!block) throw Error("A block is missing.");
+      visited.add(block.id);
       let port = "next";
       if (block.t == "wait") {
         doCalc(block);
@@ -148,6 +151,8 @@ function virtualRun(events, seconds, options) {
   const run = {
     tr: trace,
     err: error,
+    errId: error ? cur : null,
+    visited,
     ended,
     /** The snapshot in force at a given time. */
     at: (time) => {
@@ -228,8 +233,11 @@ function virtualRun(events, seconds, options) {
   simTimer = saved.simT;
   if (mimic && "pos" in mimic) mimic.pos = saved.pos;
   if (mimic && "unsafe" in mimic) mimic.unsafe = saved.uns;
+  lastVirtualRun = run;
   return run;
 }
+/** The most recent test run, used to point at the block where a challenge went wrong. */
+let lastVirtualRun = null;
 /** True if the flowchart has a subprogram with this name and uses it. */
 const usesSub = (subName) =>
   chartList().some((chart) => chart.name == subName) &&

@@ -255,6 +255,7 @@ function loadFromLink(hash, fromAddressBar) {
 function reset() {
   $("#chk").hidden = true;
   checkBadIds = new Set();
+  mistakeIds = new Set();
   mergeCharts(flow);
   setTimeout(resetHistory, 0);
   stopRun();

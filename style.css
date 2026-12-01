@@ -2961,3 +2961,31 @@ html.snap *::before,
 html.snap *::after {
   transition: none !important;
 }
+
+/* Blocks to look at after a failed challenge check */
+.nd.look > :first-child {
+  stroke: var(--hl) !important;
+  stroke-width: 4 !important;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hl) 80%, transparent));
+  animation: lookpulse 1.2s ease-in-out 3;
+}
+@keyframes lookpulse {
+  50% {
+    stroke-width: 6;
+  }
+}
+.chlook {
+  display: block;
+  margin-top: 5px;
+  font-weight: 600;
+}
+.chsm {
+  margin-left: 4px;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nd.look > :first-child {
+    animation: none;
+  }
+}
