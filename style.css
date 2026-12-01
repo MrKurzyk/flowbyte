@@ -1671,9 +1671,29 @@ svg text {
 body:not(.gcse) .gco {
   display: none !important;
 }
-.sel rect,
-.sel polygon {
+.sel > rect,
+.sel > polygon,
+.sel > path {
   stroke-width: 3.5;
+}
+/* Selected blocks: a thick glowing ring behind the shape, so the selection is easy to see. */
+:root {
+  --sel: #2f7dff;
+}
+:root[data-theme="dark"] {
+  --sel: #5aa2ff;
+}
+.halo * {
+  fill: none !important;
+  stroke: var(--sel) !important;
+  stroke-width: 12 !important;
+  stroke-dasharray: none !important;
+  stroke-linejoin: round;
+  opacity: 0.55;
+  filter: drop-shadow(0 0 6px var(--sel));
+}
+.halo path:not(:first-child) {
+  display: none;
 }
 .pend rect,
 .pend polygon {
@@ -2796,7 +2816,7 @@ body.asideEmpty aside {
   cursor: pointer;
   color: var(--hl);
 }
-.nd.blank > :first-child {
+.nd.blank > :is(rect, polygon, path):first-of-type {
   stroke: var(--hl);
   stroke-dasharray: 6 4;
   stroke-width: 2.5;
@@ -2963,7 +2983,7 @@ html.snap *::after {
 }
 
 /* Blocks to look at after a failed challenge check */
-.nd.look > :first-child {
+.nd.look > :is(rect, polygon, path):first-of-type {
   stroke: var(--hl) !important;
   stroke-width: 4 !important;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hl) 80%, transparent));
@@ -2985,7 +3005,7 @@ html.snap *::after {
   padding: 2px 8px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nd.look > :first-child {
+  .nd.look > :is(rect, polygon, path):first-of-type {
     animation: none;
   }
 }

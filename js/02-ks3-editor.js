@@ -973,7 +973,7 @@ function node(block) {
           : portSvg("yes", blockWidth / 2, blockHeight(block)) +
             portSvg("no", blockWidth, blockHeight(block) / 2)
         : portSvg("next", blockWidth / 2, blockHeight(block));
-  return `<g class="nd t-${block.t == "gT" ? (block.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[block.t] || block.t}${isGcse ? " gc" : ""}${classes}" data-id="${block.id}" transform="translate(${block.x},${block.y})">${shape}<text text-anchor="middle">${blockLines(
+  return `<g class="nd t-${block.t == "gT" ? (block.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[block.t] || block.t}${isGcse ? " gc" : ""}${classes}" data-id="${block.id}" transform="translate(${block.x},${block.y})">${selectedIds.has(block.id) ? `<g class="halo" aria-hidden="true">${shape}</g>` : ""}${shape}<text text-anchor="middle">${blockLines(
     block,
   )
     .map(
