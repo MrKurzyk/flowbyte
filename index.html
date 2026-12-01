@@ -21,7 +21,16 @@
   </head>
   <body>
     <div id="home">
-      <button class="thb hth" type="button"></button>
+      <button class="thb hth" type="button"></button
+      ><button
+        class="hinf"
+        id="hinfo"
+        type="button"
+        title="About FlowByte"
+        aria-label="About FlowByte"
+      >
+        i
+      </button>
       <div class="hw">
         <div class="hhead">
           <svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true">
@@ -128,6 +137,103 @@
         Copy image</button
       ><button class="thb" type="button"></button>
     </header>
+    <dialog id="infod" aria-labelledby="infot">
+      <div class="hh">
+        <h3 id="infot">About FlowByte</h3>
+        <button id="infox" aria-label="Close">✕</button>
+      </div>
+      <div class="infob">
+        <p>
+          FlowByte is a free flowchart app for KS3 control systems and GCSE (OCR J277) programming.
+          It runs in the browser with no login. Nothing is saved on the device or sent anywhere:
+          press <b>Save link</b> and keep the link to save your work.
+        </p>
+        <h4>KS3 mode: nine mimics</h4>
+        <p>Build a flowchart that controls an animated system, then press <b>Run</b>.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Mimic</th>
+              <th>What you practise</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Lighthouse</td>
+              <td>Outputs, waits, loops, one sensor</td>
+            </tr>
+            <tr>
+              <td>Pedestrian crossing</td>
+              <td>Sequences, a push button, timing</td>
+            </tr>
+            <tr>
+              <td>Greenhouse</td>
+              <td>Number sensors and comparisons</td>
+            </tr>
+            <tr>
+              <td>Car park barrier</td>
+              <td>Several inputs, waiting for an event</td>
+            </tr>
+            <tr>
+              <td>Automatic doors</td>
+              <td>Two sensors, staying open while needed</td>
+            </tr>
+            <tr>
+              <td>House alarm</td>
+              <td>Nested decisions, flashing until reset</td>
+            </tr>
+            <tr>
+              <td>Washing machine</td>
+              <td>A long sequence with number sensors</td>
+            </tr>
+            <tr>
+              <td>Lift</td>
+              <td>Choosing direction, safety</td>
+            </tr>
+            <tr>
+              <td>Level crossing</td>
+              <td>A timed safety sequence</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Tick <b>Show labels</b> to see each input (dark pill) and output (white box). Subprograms
+          and variables are under <b>Advanced</b>.
+        </p>
+        <h4>Challenges and checking</h4>
+        <ul>
+          <li><b>Main:</b> 5 challenges that build up step by step.</li>
+          <li><b>Bonus:</b> subprogram challenges for when you finish.</li>
+          <li><b>Bugs:</b> broken flowcharts to load, run and fix.</li>
+        </ul>
+        <p>
+          <b>Check my answer</b> tests your flowchart and tells you what is wrong.
+          <b>Check</b> above the canvas finds missing arrows, lights that never switch off and
+          safety problems (in GCSE mode it finds runtime errors).
+        </p>
+        <h4>GCSE mode</h4>
+        <ul>
+          <li>
+            Write Python or build a flowchart, then convert either way and run or step through it,
+            with a trace table.
+          </li>
+          <li>
+            <b>OCR ERL</b> shows the exam pseudocode; <b>Both</b> shows flowchart, Python and ERL
+            together.
+          </li>
+          <li><b>Practice</b> has 44 exam-style questions, all marked automatically.</li>
+        </ul>
+        <h4>For teachers</h4>
+        <ul>
+          <li><b>Task links:</b> press Save link, then open “For teachers: make a task link”.</li>
+          <li>
+            <b>Teacher answer</b> on each challenge loads a model answer. It needs the teacher code
+            from the teacher guide.
+          </li>
+          <li><b>Copy image</b> puts a picture of the flowchart on the clipboard.</li>
+        </ul>
+      </div>
+    </dialog>
     <dialog id="imgd" aria-labelledby="imgt">
       <div class="hh">
         <h3 id="imgt">Copy the picture</h3>

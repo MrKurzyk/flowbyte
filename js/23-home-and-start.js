@@ -1,6 +1,11 @@
 /* FlowByte: Home screen, entering a mode, and starting the app. Loaded last. */
 
 /* ---- home screen ---- */
+$("#hinfo").onclick = () => $("#infod").showModal();
+$("#infox").onclick = () => $("#infod").close();
+$("#infod").addEventListener("click", (event) => {
+  if (event.target === $("#infod")) $("#infod").close();
+});
 /** Goes back to the home screen. */
 function goHome() {
   hidePicker();
