@@ -1,14 +1,12 @@
 <!doctype html>
 <!--
   FlowByte: a flowchart editor for KS3 and GCSE Computer Science.
-  The app is split into three files:
+  The app is split into these files:
     index.html  the page layout: home screen, toolbars, canvas, side panels
     style.css   all the styling (light and dark themes)
-    app.js      the app, in this order: mimic definitions (D), the KS3 flowchart
-                engine and editor, the Python parser and interpreter,
-                Python <-> flowchart conversion, OCR ERL view, challenges and their
-                checks, Check my flowchart, GCSE practice questions, save links and
-                image copy.
+    js/         the app, split by job into numbered files. They are plain scripts
+                that share one global scope, so they must load in number order
+                (see the script tags at the bottom of this file).
   Nothing is stored on the device and nothing is sent anywhere.
 -->
 <html lang="en" data-theme="dark">
@@ -398,6 +396,28 @@
         </div>
       </aside>
     </main>
-    <script src="app.js"></script>
+    <script src="js/01-setup-and-mimics.js"></script>
+    <script src="js/02-ks3-editor.js"></script>
+    <script src="js/03-ks3-mimic-and-run.js"></script>
+    <script src="js/04-save-links.js"></script>
+    <script src="js/05-touch.js"></script>
+    <script src="js/06-challenge-checks.js"></script>
+    <script src="js/07-ocr-erl.js"></script>
+    <script src="js/08-practice.js"></script>
+    <script src="js/09-files-and-tasks.js"></script>
+    <script src="js/10-answers-and-bugs.js"></script>
+    <script src="js/11-check.js"></script>
+    <script src="js/12-copy-image.js"></script>
+    <script src="js/13-python-parser.js"></script>
+    <script src="js/14-python-values.js"></script>
+    <script src="js/15-python-interpreter.js"></script>
+    <script src="js/16-gcse-conversion.js"></script>
+    <script src="js/17-gcse-run.js"></script>
+    <script src="js/18-gcse-mode.js"></script>
+    <script src="js/19-shapes-and-lines.js"></script>
+    <script src="js/20-theme.js"></script>
+    <script src="js/21-challenges-panel.js"></script>
+    <script src="js/22-zoom-and-undo.js"></script>
+    <script src="js/23-home-and-start.js"></script>
   </body>
 </html>

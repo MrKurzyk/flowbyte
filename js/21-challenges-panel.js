@@ -1,0 +1,545 @@
+/* FlowByte: Challenge text (Main and Bonus) and the challenges panel, plus fitting the side panel. */
+
+const CH = {
+  cross: [
+    {
+      t: "Green for go",
+      d: "Make the car lights show green and the pedestrian light show the red man.",
+      h: "One Output block can switch on more than one thing. Switch GreenLight and RedMan ON.",
+    },
+    {
+      t: "Change the lights",
+      d: "Change the car lights from green to amber to red, waiting 2 seconds between each, then back to green. Repeat forever.",
+      h: "Use a Process block to wait. In each Output block, switch the old colour OFF and the new colour ON. Join the last block back to the first Output block.",
+    },
+    {
+      t: "Wait for the button",
+      d: "Keep the car lights on green until someone presses the crossing button.",
+      h: "Add a Decision: Is CrossButton ON? Join the No arrow back into the same Decision so that it keeps checking.",
+    },
+    {
+      t: "Let people cross",
+      d: "When the car lights are red, show the green man for 5 seconds, then the red man again. Real UK lights show red and amber together just before green.",
+      h: "Order: cars red → green man → wait → red man → red and amber → green.",
+    },
+    {
+      t: "Flashing green man",
+      d: "Before the red man comes back, make the green man flash on and off 4 times.",
+      h: "Green man ON, wait 0.5 seconds, green man OFF, wait 0.5 seconds. Repeat those four blocks 4 times.",
+    },
+  ],
+  light: [
+    {
+      t: "Let there be light",
+      d: "Switch the Lamp ON, then end the flowchart.",
+      h: "Start → Output (Lamp ON) → End.",
+    },
+    {
+      t: "Flash",
+      d: "Make the lamp flash: on for 1 second, off for 1 second, forever.",
+      h: "Use two Process blocks to wait. Join the last block back to the first Output block.",
+    },
+    {
+      t: "Only at night",
+      d: "Flash the lamp only when it is night. During the day, keep it off.",
+      h: "Add a Decision: Is NightSensor ON? Use the Night time button to test it.",
+    },
+    {
+      t: "Foggy night",
+      d: "After every 3 flashes, switch the Foghorn ON for 2 seconds.",
+      h: "Repeat the flash blocks 3 times, then add Foghorn ON, wait 2 seconds, Foghorn OFF.",
+    },
+    {
+      t: "Your own pattern",
+      d: "Every real lighthouse has its own flash pattern, so ships know which one it is. Make yours: 2 quick flashes, then a 3 second gap, then the foghorn.",
+      h: "Quick flashes could be 0.3 seconds on and 0.3 seconds off. Check Is NightSensor ON? once each time round.",
+    },
+  ],
+  green: [
+    {
+      t: "Too cold",
+      d: "If the temperature is below 18 °C, switch the Heater ON. Otherwise, switch it OFF. Keep checking.",
+      h: "Decision: Is Temperature < 18? Join both arrows back so that it checks again. Drag the Temperature slider to test it.",
+    },
+    {
+      t: "Too hot",
+      d: "Also switch the Fan ON when it is above 26 °C, and OFF when it cools down.",
+      h: "Add a second Decision on the No side of the first one: Is Temperature > 26?",
+    },
+    {
+      t: "Thirsty plants",
+      d: "Switch the Sprinkler ON when the soil moisture is below 40%, and OFF when it is not.",
+      h: "Check the moisture after you have checked the temperature, then join back to the start.",
+    },
+    {
+      t: "Don't flood them",
+      d: "Water for 3 seconds, then switch the Sprinkler OFF and wait 5 seconds so the water soaks in before you check again.",
+      h: "Sprinkler ON → wait 3 → Sprinkler OFF → wait 5.",
+    },
+    {
+      t: "Heatwave",
+      d: "On very hot days (above 30 °C) the soil dries out quickly. Switch the Fan ON and water the plants for 2 seconds as well.",
+      h: "Add Is Temperature > 30? before your other checks. If Yes, switch the Fan and Sprinkler ON, wait 2, then switch the Sprinkler OFF.",
+    },
+  ],
+  carpark: [
+    {
+      t: "Stop!",
+      d: "Switch the RedLight ON, keep the barrier down and keep the FULL sign off.",
+      h: "One Output block: RedLight ON, GreenLight OFF, BarrierUp OFF, FullSign OFF.",
+    },
+    {
+      t: "Car arrives",
+      d: "Wait for a car. Then lift the barrier and show green for 4 seconds, then lower the barrier and go back to red.",
+      h: "Decision: Is CarSensor ON? Join the No arrow back so that it keeps checking. Press Car arrives to bring a car.",
+    },
+    {
+      t: "Ticket, please",
+      d: "Only lift the barrier once the driver has pressed the ticket button.",
+      h: "After the car arrives, add a second Decision: Is TicketButton ON?",
+    },
+    {
+      t: "Don't hit the car",
+      d: "Keep the barrier up while the car is still there. Only lower it 1 second after the car has gone.",
+      h: "Decision: Is CarSensor ON? If Yes, keep checking. If No, wait 1 second, then lower the barrier.",
+    },
+    {
+      t: "Car park full",
+      d: "When the car park is full, switch the FULL sign ON and don't let any more cars in. When there is space again, switch the sign OFF.",
+      h: "Check Is FullSensor ON? before you check for a car. Use the Car park full button to test it.",
+    },
+  ],
+  doors: [
+    {
+      t: "Open sesame",
+      d: "When someone is outside, open the doors, wait 3 seconds, then close them.",
+      h: "Decision: Is OutsideSensor ON? Press Person outside to make someone arrive.",
+    },
+    {
+      t: "Way out",
+      d: "Open the doors for people inside the shop as well.",
+      h: "Add a Decision for InsideSensor on the No side of the first one.",
+    },
+    {
+      t: "Warning light",
+      d: "Switch the WarningLight ON whenever the doors are open, and OFF when they close.",
+      h: "Switch WarningLight in the same Output blocks as DoorMotor.",
+    },
+    {
+      t: "Wait for them",
+      d: "Keep the doors open while anyone is still at a sensor. Only close them 2 seconds after both sensors are OFF.",
+      h: "After opening, keep checking both sensors before you start the 2 second wait.",
+    },
+    {
+      t: "Flashing warning",
+      d: "Make the WarningLight flash every half a second while the doors are open, but still close the doors 2 seconds after everyone has gone.",
+      h: "Inside your checking loop: WarningLight ON, wait 0.5, WarningLight OFF, wait 0.5, then check the sensors again.",
+    },
+  ],
+  alarm: [
+    {
+      t: "Armed light",
+      d: "Switch the ArmedLight ON when the alarm is set, and OFF when it is not.",
+      h: "Decision: Is AlarmSet ON? Join both arrows back so that it checks again. Use the Set the alarm button.",
+    },
+    {
+      t: "Door alarm",
+      d: "When the alarm is set and the door opens, switch the Siren ON.",
+      h: "After Is AlarmSet ON?, add a Decision: Is DoorSensor ON?",
+    },
+    {
+      t: "Intruder!",
+      d: "Switch the Siren ON if someone moves inside as well.",
+      h: "Add a Decision for MotionSensor on the No side of the door check.",
+    },
+    {
+      t: "Flash until stopped",
+      d: "Make the Siren flash ON and OFF every second and switch the Lights ON, until someone unsets the alarm.",
+      h: "After each flash, check Is AlarmSet ON? again. If No, switch everything OFF.",
+    },
+    {
+      t: "Entry delay",
+      d: "Real alarms give you time to type in your code. When the door opens, wait 10 seconds and only switch the Siren ON if the alarm is still set.",
+      h: "For an extra challenge, flash the ArmedLight during the 10 seconds as a countdown.",
+    },
+  ],
+  wash: [
+    {
+      t: "Safety first",
+      d: "Only lock the door when the door is shut and the Start button has been pressed.",
+      h: "Two Decisions: Is DoorClosed ON? then Is StartButton ON? Then an Output block: DoorLock ON.",
+    },
+    {
+      t: "Fill up",
+      d: "Switch the WaterValve ON until the water level reaches 80%, then switch it OFF.",
+      h: "Decision: Is WaterLevel ≥ 80? Join the No arrow back into the same Decision.",
+    },
+    {
+      t: "Warm wash",
+      d: "Heat the water to 40 °C, then switch the Heater OFF.",
+      h: "Same idea: Is Temperature ≥ 40? The heater only works when there is water in the drum.",
+    },
+    {
+      t: "Spin and drain",
+      d: "Spin the drum for 5 seconds, then pump the water out until the level is 5% or less, then unlock the door.",
+      h: "DrumMotor ON → wait 5 → DrumMotor OFF and DrainPump ON → Is WaterLevel ≤ 5? → DrainPump OFF and DoorLock OFF.",
+    },
+    {
+      t: "Rinse cycle",
+      d: "After draining, fill with cold water, spin and drain again before unlocking the door.",
+      h: "Add the fill, spin and drain blocks a second time, but leave the heater out.",
+    },
+  ],
+  lift: [
+    {
+      t: "Doors",
+      d: "Open the lift doors for 2 seconds, then close them.",
+      h: "Output Doors ON → wait 2 → Doors OFF.",
+    },
+    {
+      t: "Going up",
+      d: "When someone calls from floor 2, go up until the lift reaches floor 2, then stop and open the doors.",
+      h: "Decision: Is Call2 ON? → MotorUp ON → Is LiftAt2 ON? (join No back to itself) → MotorUp OFF → Doors ON.",
+    },
+    {
+      t: "Coming down",
+      d: "Do the same for someone calling from the ground floor (G).",
+      h: "Use MotorDown and the LiftAtG sensor.",
+    },
+    {
+      t: "The middle floor",
+      d: "Answer calls from floor 1. The lift must work out whether to go up or down.",
+      h: "If the lift is at G (Is LiftAtG ON?), it needs to go up. Otherwise, it needs to go down. Stop when LiftAt1 is ON.",
+    },
+    {
+      t: "Ready for anything",
+      d: "Make the lift answer a call from any floor, wherever it is. It must close the doors before moving and open them when it arrives.",
+      h: "Check each call button in turn. For each one, work out whether the lift needs to go up, go down or just open the doors.",
+    },
+  ],
+  rail: [
+    {
+      t: "All clear",
+      d: "With no train coming, keep the barrier up and all the lights off.",
+      h: "One Output block: Amber, RedLeft, RedRight and BarrierDown all OFF.",
+    },
+    {
+      t: "Train coming!",
+      d: "When a train is on the line, lower the barrier. Raise it again once the train has gone.",
+      h: "Decision: Is TrainSensor ON? Join the No arrow back so it keeps checking. Press Send a train to test it.",
+    },
+    {
+      t: "Amber warning",
+      d: "Show the Amber light for 3 seconds before the barrier comes down. Every train must still cross safely.",
+      h: "Amber ON → wait 3 → Amber OFF and BarrierDown ON.",
+    },
+    {
+      t: "Flashing reds",
+      d: "While the barrier is down, flash RedLeft and RedRight one after the other, every half a second.",
+      h: "RedLeft ON and RedRight OFF → wait 0.5 → RedLeft OFF and RedRight ON → wait 0.5. Keep doing this while TrainSensor is ON.",
+    },
+    {
+      t: "Train after train",
+      d: "Make the crossing work for train after train. After each train, switch the red lights off and raise the barrier, ready for the next one.",
+      h: "When TrainSensor goes OFF, switch everything OFF and join back to the start, ready to check for the next train.",
+    },
+  ],
+};
+const CHB = {
+  cross: [
+    {
+      t: "FlashGreenMan",
+      d: "Make a subprogram called FlashGreenMan that flashes the green man on and off once. Use it 4 times in your main flowchart.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "Sequences",
+      d: "Make two subprograms, StopCars and StartCars, and use them to make your main flowchart short and easy to read.",
+      h: "StopCars: green → amber → red. StartCars: red and amber → green.",
+    },
+  ],
+  light: [
+    {
+      t: "Flash",
+      d: "Make a subprogram called Flash (lamp on 0.3 seconds, off 0.3 seconds). Use it to build your lighthouse's pattern.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "SoundFoghorn",
+      d: "Add a second subprogram called SoundFoghorn and use both subprograms in your main flowchart.",
+      h: "Each subprogram needs its own Start and End blocks.",
+    },
+  ],
+  green: [
+    {
+      t: "Heating",
+      d: "Move all the temperature checks into a subprogram called Heating.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "Watering",
+      d: "Move the moisture checks into a subprogram called Watering. Your main flowchart should just use Heating, then Watering, forever.",
+      h: "Main flowchart: Start → Heating → Watering → join back to Heating.",
+    },
+  ],
+  carpark: [
+    {
+      t: "LetCarIn",
+      d: "Make a subprogram called LetCarIn that lifts the barrier, waits for the car to go, then lowers it.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "FlashGreen",
+      d: "Make a subprogram called FlashGreen that flashes the GreenLight 3 times to tell the driver to go. Use it inside LetCarIn.",
+      h: "A subprogram can use another subprogram.",
+    },
+  ],
+  doors: [
+    {
+      t: "OpenDoors",
+      d: "Make a subprogram called OpenDoors that opens the doors, waits until both sensors are OFF, then closes them. Use it for both sensors.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+  ],
+  alarm: [
+    {
+      t: "SoundAlarm",
+      d: "Make a subprogram called SoundAlarm that flashes the Siren until the alarm is unset.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "EntryDelay",
+      d: "Make a subprogram called EntryDelay for the 10 second countdown, and use it before SoundAlarm.",
+      h: "Flash the ArmedLight inside EntryDelay as a warning.",
+    },
+  ],
+  wash: [
+    {
+      t: "Fill, Spin, Drain",
+      d: "Make three subprograms called Fill, Spin and Drain.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "Wash and rinse",
+      d: "Use your subprograms to do a full wash and a rinse without repeating any blocks.",
+      h: "Main flowchart: Fill → heat → Spin → Drain → Fill → Spin → Drain.",
+    },
+  ],
+  lift: [
+    {
+      t: "GoToG and GoTo2",
+      d: "Make subprograms called GoToG and GoTo2 that move the lift to that floor and open the doors.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "GoTo1",
+      d: "Add a GoTo1 subprogram that works out whether to go up or down, then answer calls from all three floors.",
+      h: "Main flowchart: check each call button and use the matching subprogram.",
+    },
+  ],
+  rail: [
+    {
+      t: "FlashReds",
+      d: "Make a subprogram called FlashReds that flashes the left light and then the right light once. Use it while the barrier is down.",
+      h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
+    },
+    {
+      t: "CloseCrossing and OpenCrossing",
+      d: "Make two subprograms: CloseCrossing (amber, then barrier down) and OpenCrossing (lights off, barrier up). Use them so your main flowchart is short and clear.",
+      h: "Main flowchart: wait for a train → CloseCrossing → flash until the train has gone → OpenCrossing.",
+    },
+  ],
+};
+const chKey = () => "flowlab-ch-" + S.m,
+  CHD = {},
+  chGet = () => (CHD[chKey()] || []).slice(),
+  chSet = (a) => {
+    CHD[chKey()] = a.slice();
+  };
+let chFor = null,
+  chTab = 0,
+  chSel = null,
+  chRes = {};
+function chRender() {
+  const L = CH[S.m],
+    B = CHB[S.m] || [],
+    G = BUGS[S.m] || [],
+    b = $("#chbox");
+  b.hidden = !L;
+  layoutAside();
+  if (!L) return;
+  const dn = chGet(),
+    n = L.length,
+    nb = B.length;
+  taskLoad(S.m);
+  if (chFor !== S.m) {
+    chFor = S.m;
+    chTab = L.every((_, i) => dn[i]) && nb ? 1 : 0;
+    chSel = null;
+  }
+  const list = [L, B, G][chTab] || L,
+    off = [0, n, n + nb][chTab] || 0;
+  if (chSel == null || chSel >= list.length) {
+    const c = list.findIndex((_, i) => !dn[off + i]);
+    chSel = c < 0 ? list.length - 1 : c;
+  }
+  const cnt = (a, o) => a.filter((_, i) => dn[o + i]).length,
+    c = list[chSel],
+    gi = off + chSel,
+    pre = ["", "B", "F"][chTab],
+    isBug = chTab == 2;
+  const tab = (t, l, k) =>
+    `<button role="tab" aria-selected="${chTab == t}" class="${chTab == t ? "on" : ""}" data-ct="${t}">${l} <span>${k}</span></button>`;
+  $("#chtabs").innerHTML =
+    tab(0, "Main", cnt(L, 0) ? cnt(L, 0) + "✓" : "") +
+    (nb ? tab(1, "Bonus", cnt(B, n) ? cnt(B, n) + "✓" : "") : "") +
+    (G.length ? tab(2, "Bugs", cnt(G, n + nb) ? cnt(G, n + nb) + "✓" : "") : "");
+  const tname = (gi) =>
+      gi >= n + nb
+        ? "Fix the bug " + (gi - n - nb + 1)
+        : gi >= n
+          ? "Challenge B" + (gi - n + 1)
+          : "Challenge " + (gi + 1),
+    tt = (gi) => ((gi >= n + nb ? G[gi - n - nb] : gi >= n ? B[gi - n] : L[gi]) || {}).t || "";
+  const hasNext =
+    chSel < list.length - 1 || (chTab == 0 && (nb || G.length)) || (chTab == 1 && G.length);
+  $("#chl").innerHTML =
+    (TASK && (TASK.msg || TASK.gi >= 0)
+      ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${TASK.msg ? esc(TASK.msg) : ""}${TASK.gi >= 0 ? (TASK.msg ? " " : "") + tname(TASK.gi) + ": " + esc(tt(TASK.gi)) : ""}</p>`
+      : "") +
+    `<div class="chs">${list.map((_, i) => `<button class="chc${dn[off + i] ? " dn" : ""}${i == chSel ? " sel" : ""}${TASK && TASK.gi == off + i ? " tk" : ""}" data-cs="${i}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][chTab]} ${i + 1}${dn[off + i] ? ", done" : ""}" aria-current="${i == chSel}">${dn[off + i] ? "✓" : pre + (i + 1)}</button>`).join("")}${chTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
+    `<div class="chcard${chTab == 1 ? " bon" : isBug ? " bug" : ""}${dn[gi] ? " dn" : ""}"><div class="cth"><b>${pre}${chSel + 1}. ${esc(c.t)}</b>${chTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${chSel + 1} of ${n}">${"★".repeat(chSel + 1)}</span>`}</div><p>${esc(c.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${esc(c.h)}</p>${chRes[S.m + gi] ? `<p class="chr ${chRes[S.m + gi].ok ? "ok" : "no"}" role="status">${chRes[S.m + gi].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + esc(chRes[S.m + gi].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd${dn[gi] ? " on" : ""}" title="Test your flowchart on this challenge">${dn[gi] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
+  const el = $("#chl");
+  $("#chtabs")
+    .querySelectorAll("[data-ct]")
+    .forEach(
+      (x) =>
+        (x.onclick = () => {
+          chTab = +x.dataset.ct;
+          chSel = null;
+          chRender();
+        }),
+    );
+  el.querySelectorAll("[data-cs]").forEach(
+    (x) =>
+      (x.onclick = () => {
+        chSel = +x.dataset.cs;
+        chRender();
+      }),
+  );
+  el.querySelector(".chhb").onclick = (e) => {
+    const h = el.querySelector(".chh"),
+      o = h.hidden;
+    h.hidden = !o;
+    e.target.textContent = o ? "Hide hint" : "Show hint";
+    e.target.setAttribute("aria-expanded", o);
+    fitAside();
+  };
+  {
+    const lb = el.querySelector(".chlb");
+    if (lb)
+      lb.onclick = () => {
+        loadSol(c.b);
+        st("Broken flowchart loaded. Run it to see what goes wrong, then fix it.");
+      };
+  }
+  {
+    const ta = el.querySelector(".chta");
+    if (ta)
+      ta.onclick = () => {
+        if (teachOK) return loadAnswer(gi);
+        if (el.querySelector(".tcode")) return;
+        const f = document.createElement("form");
+        f.className = "tcode";
+        f.innerHTML = `<input type="password" placeholder="Teacher code" aria-label="Teacher code" autocomplete="off"><button class="pri">Show answer</button>`;
+        el.querySelector(".chcard").append(f);
+        const i = f.querySelector("input");
+        i.focus();
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          if (tHash(i.value) == TCODE) {
+            teachOK = true;
+            f.remove();
+            loadAnswer(gi);
+          } else {
+            i.value = "";
+            i.placeholder = "Wrong code, try again";
+            st("That teacher code isn’t right.");
+          }
+        };
+      };
+  }
+  {
+    const tx = el.querySelector(".tskx");
+    if (tx)
+      tx.onclick = () => {
+        delete TASKS[S.m];
+        TASK = null;
+        chRender();
+      };
+  }
+  {
+    const nbt = el.querySelector(".chn");
+    if (nbt)
+      nbt.onclick = () => {
+        if (chSel < list.length - 1) chSel++;
+        else {
+          chTab = chTab == 0 && nb ? 1 : 2;
+          chSel = null;
+        }
+        chRender();
+      };
+  }
+  el.querySelector(".chd").onclick = () => {
+    halt();
+    out = {};
+    paint();
+    const r = checkChallenge(gi);
+    chRes[S.m + gi] = r;
+    const a = chGet();
+    if (r.ok && !a[gi]) {
+      a[gi] = true;
+      chSet(a);
+    }
+    st(
+      r.ok
+        ? isBug
+          ? "Bug fixed!"
+          : "Challenge passed!"
+        : "Not quite yet. Read the message in the challenge box.",
+    );
+    chRender();
+  };
+  fitAside();
+}
+$("#cht").onclick = () => {
+  const l = $("#chl"),
+    h = !l.hidden;
+  l.hidden = h;
+  $("#cht").textContent = h ? "+" : "–";
+  $("#cht").title = h ? "Show the challenges" : "Hide the challenges";
+  $("#cht").setAttribute("aria-expanded", !h);
+  fitAside();
+};
+
+function fitAside() {
+  try {
+    fitAside0();
+  } catch (e) {}
+}
+function fitAside0() {
+  const a = document.querySelector("aside"),
+    v = $("#mimic svg");
+  if (!a || !v) return;
+  v.style.maxHeight = "";
+  if (fl || GC || innerWidth <= 860 || document.body.classList.contains("home")) return;
+  const o = a.scrollHeight - a.clientHeight;
+  if (o > 0) v.style.maxHeight = Math.max(150, v.getBoundingClientRect().height - o - 1) + "px";
+}
+addEventListener("resize", () => fitAside());
+function layoutAside() {
+  document.body.classList.toggle(
+    "asideEmpty",
+    !!fl && !GC && $("#vbox").hidden && $("#chbox").hidden,
+  );
+}
