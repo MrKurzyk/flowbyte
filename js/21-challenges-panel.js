@@ -14,12 +14,12 @@ const MAIN_CHALLENGES = {
     },
     {
       t: "Wait for the button",
-      d: "Keep the car lights on green until someone presses the crossing button.",
+      d: "Keep the car lights on green until someone presses the crossing button. Then change them to amber and red as before.",
       h: "Add a Decision: Is CrossButton ON? Join the No arrow back into the same Decision so that it keeps checking.",
     },
     {
       t: "Let people cross",
-      d: "When the car lights are red, show the green man for 5 seconds, then the red man again. Real UK lights show red and amber together just before green.",
+      d: "When the car lights are red, show the green man for 5 seconds, then the red man again. Then show red and amber together for 2 seconds before going back to green, like real UK traffic lights.",
       h: "Order: cars red → green man → wait → red man → red and amber → green.",
     },
     {
@@ -35,7 +35,7 @@ const MAIN_CHALLENGES = {
       h: "Start → Output (Lamp ON) → End.",
     },
     {
-      t: "Flash",
+      t: "Flashing",
       d: "Make the lamp flash: on for 1 second, off for 1 second, forever.",
       h: "Use two Process blocks to wait. Join the last block back to the first Output block.",
     },
@@ -51,7 +51,7 @@ const MAIN_CHALLENGES = {
     },
     {
       t: "Your own pattern",
-      d: "Every real lighthouse has its own flash pattern, so ships know which one it is. Make yours: 2 quick flashes, then a 3 second gap, then the foghorn.",
+      d: "Every real lighthouse has its own flash pattern, so ships know which one it is. Make yours: 2 quick flashes, then a 3 second gap, then the foghorn for 2 seconds.",
       h: "Quick flashes could be 0.3 seconds on and 0.3 seconds off. Check Is NightSensor ON? once each time round.",
     },
   ],
@@ -154,7 +154,7 @@ const MAIN_CHALLENGES = {
     },
     {
       t: "Flash until stopped",
-      d: "Make the Siren flash ON and OFF every second and switch the Lights ON, until someone unsets the alarm.",
+      d: "When the alarm goes off, make the Siren flash ON and OFF every second and switch the Lights ON. When someone unsets the alarm, switch everything OFF.",
       h: "After each flash, check Is AlarmSet ON? again. If No, switch everything OFF.",
     },
     {
@@ -253,7 +253,7 @@ const BONUS_CHALLENGES = {
       h: "Open Advanced and click New subprogram. Click its Start block to rename it. Then add a Subprogram block to your main flowchart and choose your subprogram.",
     },
     {
-      t: "Sequences",
+      t: "StopCars and StartCars",
       d: "Make two subprograms, StopCars and StartCars, and use them to make your main flowchart short and easy to read.",
       h: "StopCars: green → amber → red. StartCars: red and amber → green.",
     },

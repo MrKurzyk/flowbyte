@@ -1382,7 +1382,7 @@ document.querySelectorAll("[data-add]").forEach(
         (kind == "out" && !mimic.out.length) ||
         (kind == "dec" && !Object.keys(mimic.inp).length && !flow.vars.length)
       )
-        return setStatus("Add a lamp or an input in Customise first.");
+        return setStatus("This mimic has nothing for that block to use.");
       const id = "n" + Date.now().toString(36),
         newBlock = {
           id,
