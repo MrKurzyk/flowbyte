@@ -330,33 +330,41 @@
                 aria-pressed="false"
                 title="Show the code in OCR Exam Reference Language (the pseudocode used in J277 exams)"
               >
-                OCR ERL
+                OCR ERL</button
+              ><button
+                id="vboth"
+                aria-pressed="false"
+                title="Show the Python and the OCR ERL side by side, next to the flowchart"
+              >
+                Both
               </button>
             </div>
             <span class="sp"></span
             ><button id="c2f" title="Draw this code as a flowchart">Code → Flowchart</button
             ><button id="f2c" title="Write the flowchart as Python code">Flowchart → Code</button>
           </div>
-          <div class="ed">
-            <div id="gut2" aria-hidden="true">1</div>
-            <div class="edw">
-              <div id="hl" hidden></div>
-              <pre id="hlp" aria-hidden="true"></pre>
-              <textarea
-                id="code"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                aria-label="Python code"
-              ></textarea>
+          <div class="codepair">
+            <div class="ed">
+              <div id="gut2" aria-hidden="true">1</div>
+              <div class="edw">
+                <div id="hl" hidden></div>
+                <pre id="hlp" aria-hidden="true"></pre>
+                <textarea
+                  id="code"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  aria-label="Python code"
+                ></textarea>
+              </div>
             </div>
-          </div>
-          <div id="erlw">
-            <pre id="erlv" aria-label="OCR Exam Reference Language version (read only)"></pre>
-            <p class="mut erln">
-              Read only. This is your Python written in OCR Exam Reference Language, the pseudocode
-              used in J277 exam papers. Edit the Python to change it.
-            </p>
+            <div id="erlw">
+              <pre id="erlv" aria-label="OCR Exam Reference Language version (read only)"></pre>
+              <p class="mut erln">
+                Read only. This is your Python written in OCR Exam Reference Language, the
+                pseudocode used in J277 exam papers. Edit the Python to change it.
+              </p>
+            </div>
           </div>
           <div
             id="edgrip"

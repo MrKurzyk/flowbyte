@@ -45,6 +45,7 @@ function setMode(gcse) {
     : "Subprogram call";
   $("#nsp span").textContent = gcse ? "New subroutine" : "New subprogram";
   $("main").style.setProperty("--aw", gcse ? "460px" : "320px");
+  if (gcse && codeView == "both") setCodeView("both");
   layoutAside();
   if (!gcse) {
     liveOutputs = {};

@@ -851,6 +851,39 @@ body.pflow #cbox {
 #cbox.erl #erlw {
   display: flex;
 }
+/* "Both": Python and ERL side by side (stacked if the panel is too narrow). */
+#cbox.both .codepair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+#cbox.both #erlw {
+  display: flex;
+  border-left: 1px solid var(--line);
+}
+#cbox.both .ed {
+  height: min(52vh, 600px);
+  max-height: none;
+  border-bottom: 0;
+}
+#cbox.both #erlv {
+  height: min(52vh, 600px);
+  max-height: none;
+}
+#cbox.both .erln {
+  display: none;
+}
+#cbox.both.stack .codepair {
+  grid-template-columns: 1fr;
+}
+#cbox.both.stack #erlw {
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+#cbox.both.stack .ed,
+#cbox.both.stack #erlv {
+  height: min(30vh, 340px);
+}
 #cbox.erl .ed {
   display: none;
 }
@@ -886,6 +919,13 @@ body.pflow #cbox {
 #cbox .mh button,
 #cbox .mt button {
   white-space: nowrap;
+}
+#cbox .mh {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+#cbox .mh .vsw {
+  flex: none;
 }
 #cbox .mt {
   justify-content: flex-start;

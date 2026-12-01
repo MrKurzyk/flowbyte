@@ -442,16 +442,39 @@ function highlightErl(erlText) {
 let erlVisible = false;
 /** Shows the ERL view (visible = true) or the Python code (visible = false). */
 function showErl(visible) {
-  erlVisible = visible;
-  $("#cbox").classList.toggle("erl", visible);
+  setCodeView(visible ? "erl" : "py");
+}
+/** Which code view is showing: "py" (Python), "erl" (OCR ERL) or "both" side by side. */
+let codeView = "py";
+/**
+ * Switches the code panel between Python, OCR ERL, or both side by side.
+ * "both" also widens the side panel so the flowchart, Python and ERL can all be seen at once.
+ */
+function setCodeView(view) {
+  const wasBoth = codeView == "both";
+  codeView = view;
+  erlVisible = view != "py";
+  $("#cbox").classList.toggle("erl", view == "erl");
+  $("#cbox").classList.toggle("both", view == "both");
   [
-    ["#vpy", !visible],
-    ["#verl", visible],
+    ["#vpy", view == "py"],
+    ["#verl", view == "erl"],
+    ["#vboth", view == "both"],
   ].forEach(([selector, active]) => {
     $(selector).classList.toggle("on", active);
     $(selector).setAttribute("aria-pressed", active);
   });
-  if (visible) updateErl();
+  /* On a wide screen, Python and ERL go side by side in a wider panel.
+     On a smaller screen the panel keeps its size and ERL goes under the Python instead. */
+  const wide = innerWidth >= 1280;
+  $("#cbox").classList.toggle("stack", view == "both" && !wide);
+  if (view == "both" && wide)
+    $("main").style.setProperty(
+      "--aw",
+      Math.round(Math.max(460, Math.min(innerWidth * 0.58, 1000))) + "px",
+    );
+  else if (wasBoth && isGcse) $("main").style.setProperty("--aw", "460px");
+  if (erlVisible) updateErl();
 }
 /** Updates the ERL view from the current Python code, if it is showing. */
 function updateErl() {
@@ -471,5 +494,6 @@ function updateErl() {
   $("#erlv").innerHTML = highlightErl(erlText);
 }
 
-$("#vpy").onclick = () => showErl(false);
-$("#verl").onclick = () => showErl(true);
+$("#vpy").onclick = () => setCodeView("py");
+$("#verl").onclick = () => setCodeView("erl");
+$("#vboth").onclick = () => setCodeView("both");
