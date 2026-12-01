@@ -2989,3 +2989,8 @@ html.snap *::after {
     animation: none;
   }
 }
+
+.chcard .chr.stale {
+  background: color-mix(in srgb, var(--hl) 14%, transparent);
+  color: var(--ink);
+}

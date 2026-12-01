@@ -5,6 +5,8 @@ var FILES = {};
 /** Blocks highlighted after a failed challenge check, and the flowchart they were found in. */
 var mistakeIds = new Set(),
   mistakeKey = "";
+/** The flowchart (ignoring block positions) when a challenge check last failed, or "" if none is showing. */
+var failedKey = "";
 /** Which mode is showing, the running GCSE program, each mode's saved flowchart, and the canvas zoom. */
 var isGcse = false,
   gcseRun = null,

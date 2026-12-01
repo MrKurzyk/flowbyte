@@ -992,6 +992,8 @@ const yesNoTag = (text, tagX, tagY) => {
 /** Redraws the whole flowchart: chart frames, arrows (longest first so short ones are on top), blocks and the selection box. */
 function draw() {
   scheduleHistory();
+  /* If the flowchart has changed since a failed check, that result and its highlight are out of date. */
+  if (failedKey && !isGcse && logicKey() != failedKey) flowchartChangedSinceCheck();
   let svg = `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--mut)"/></marker><marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>`;
   svg += chartFramesSvg();
   const paths = routeAllArrows(),

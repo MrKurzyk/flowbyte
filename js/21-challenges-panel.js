@@ -365,6 +365,15 @@ let challengeMimic = null,
   challengeResults = {};
 /** A key for the flowchart's blocks and arrows, ignoring where the blocks are placed. */
 const logicKey = () => JSON.stringify([flow.n.map(({ x, y, ...rest }) => rest), flow.e, flow.vars]);
+/** Called when the flowchart changes after a failed check: removes the highlight and marks the old message as out of date. */
+function flowchartChangedSinceCheck() {
+  failedKey = "";
+  mistakeIds = new Set();
+  Object.values(challengeResults).forEach((result) => {
+    if (!result.ok) result.stale = true;
+  });
+  setTimeout(renderChallenges, 0);
+}
 /** Removes the mistake highlight. */
 function clearMistake() {
   if (!mistakeIds.size) return;
@@ -597,7 +606,7 @@ function renderChallenges() {
       ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${currentTask.msg ? escapeHtml(currentTask.msg) : ""}${currentTask.gi >= 0 ? (currentTask.msg ? " " : "") + challengeName(currentTask.gi) + ": " + escapeHtml(challengeTitle(currentTask.gi)) : ""}</p>`
       : "") +
     `<div class="chs">${list.map((challenge, index) => `<button class="chc${done[listOffset + index] ? " dn" : ""}${index == challengeSelected ? " sel" : ""}${currentTask && currentTask.gi == listOffset + index ? " tk" : ""}" data-cs="${index}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][challengeTab]} ${index + 1}${done[listOffset + index] ? ", done" : ""}" aria-current="${index == challengeSelected}">${done[listOffset + index] ? "✓" : numberPrefix + (index + 1)}</button>`).join("")}${challengeTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
-    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${done[globalIndex] ? " dn" : ""}"><span class="chlab">${isBug ? "Fix this" : challengeTab == 1 ? "Bonus task" : "Your task"}</span><div class="cth"><b>${numberPrefix}${challengeSelected + 1}. ${escapeHtml(current.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${mainCount}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(current.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(current.h)}</p>${challengeResults[flow.m + globalIndex] ? `<p class="chr ${challengeResults[flow.m + globalIndex].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + globalIndex].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + globalIndex].m) + (challengeResults[flow.m + globalIndex].look ? `<span class="chlook">👀 ${escapeHtml(challengeResults[flow.m + globalIndex].look)}${mistakeIds.size ? ` <button class="chsm">Show me</button>` : ""}</span>` : "")}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd pri${done[globalIndex] ? " on" : ""}" title="Test your flowchart on this challenge">${done[globalIndex] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
+    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${done[globalIndex] ? " dn" : ""}"><span class="chlab">${isBug ? "Fix this" : challengeTab == 1 ? "Bonus task" : "Your task"}</span><div class="cth"><b>${numberPrefix}${challengeSelected + 1}. ${escapeHtml(current.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${mainCount}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(current.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(current.h)}</p>${challengeResults[flow.m + globalIndex] ? `<p class="chr ${challengeResults[flow.m + globalIndex].ok ? "ok" : challengeResults[flow.m + globalIndex].stale ? "stale" : "no"}" role="status">${challengeResults[flow.m + globalIndex].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : (challengeResults[flow.m + globalIndex].stale ? "🔁 You’ve changed your flowchart since the last check. Press the button below to test it again." : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + globalIndex].m)) + (challengeResults[flow.m + globalIndex].look && !challengeResults[flow.m + globalIndex].stale ? `<span class="chlook">👀 ${escapeHtml(challengeResults[flow.m + globalIndex].look)}${mistakeIds.size ? ` <button class="chsm">Show me</button>` : ""}</span>` : "")}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd pri${done[globalIndex] ? " on" : ""}" title="Test your flowchart on this challenge">${done[globalIndex] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
   const panelEl = $("#chl");
   $("#chtabs")
     .querySelectorAll("[data-ct]")
@@ -693,6 +702,7 @@ function renderChallenges() {
     const result = checkChallenge(globalIndex);
     challengeResults[flow.m + globalIndex] = result;
     mistakeIds = new Set();
+    failedKey = result.ok ? "" : logicKey();
     if (!result.ok) {
       const mistake = findMistake(result);
       if (mistake) {

@@ -256,6 +256,7 @@ function reset() {
   $("#chk").hidden = true;
   checkBadIds = new Set();
   mistakeIds = new Set();
+  failedKey = "";
   mergeCharts(flow);
   setTimeout(resetHistory, 0);
   stopRun();
