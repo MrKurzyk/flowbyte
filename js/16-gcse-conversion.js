@@ -140,7 +140,7 @@ function addSubprogram() {
   setStatus(
     isGcse
       ? `New subroutine added on the right. Change "${subName}()" to its name and parameters.`
-      : `New subprogram added on the right. Rename it in the bar above.`,
+      : `New subprogram added on the right. Click its Start block to rename it.`,
   );
 }
 
