@@ -422,19 +422,28 @@
           <div id="rzl" title="Drag to resize" hidden></div>
         </div>
         <div class="box k3" id="chbox" hidden>
-          <div class="mh">
-            <div class="cht" id="chtabs" role="tablist" aria-label="Challenges"></div>
-            <button
+          <div class="mh chhd">
+            <svg class="chico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              <path d="M5 4h12l-2.5 4L17 12H5z" fill="currentColor" />
+            </svg>
+            <div class="chtt"><b>Challenges</b><span id="chprog"></span></div>
+            <span class="sp"></span
+            ><button
               id="cht"
               aria-expanded="true"
-              aria-controls="chl"
+              aria-controls="chin"
               title="Hide the challenges"
               aria-label="Hide the challenges"
             >
               –
             </button>
           </div>
-          <div id="chl"></div>
+          <div class="chbar" aria-hidden="true"><i id="chbarf"></i></div>
+          <div id="chin">
+            <div class="cht" id="chtabs" role="tablist" aria-label="Challenge type"></div>
+            <div id="chl"></div>
+          </div>
         </div>
         <div class="box k3" id="vbox" hidden>
           <div class="mh">

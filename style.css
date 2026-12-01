@@ -2804,3 +2804,151 @@ body.asideEmpty aside {
 header .hinf {
   position: static;
 }
+
+/* ---- Challenges panel: stands out as the place to look ---- */
+#chbox {
+  --chc: var(--acc);
+  border: 2px solid color-mix(in srgb, var(--chc) 70%, transparent);
+  box-shadow: 0 6px 22px -10px color-mix(in srgb, var(--chc) 70%, transparent);
+  overflow: hidden;
+}
+#chbox.alldone {
+  --chc: #30c46b;
+}
+#chbox .chhd {
+  gap: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--chc) 26%, var(--panel)),
+    color-mix(in srgb, var(--hl) 14%, var(--panel))
+  );
+  border-bottom: 0;
+}
+.chico {
+  flex: none;
+  color: var(--hl);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+.chtt {
+  display: grid;
+  line-height: 1.15;
+}
+#chbox .chtt b {
+  font-size: 16px;
+  letter-spacing: 0.2px;
+}
+#chprog {
+  font-size: 12px;
+  color: var(--mut);
+  font-weight: 600;
+}
+.chbar {
+  height: 5px;
+  background: color-mix(in srgb, var(--chc) 15%, var(--panel));
+}
+.chbar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #30c46b, #7be3a0);
+  transition: width 0.5s ease;
+}
+#chin {
+  padding: 10px 10px 2px;
+}
+#chin[hidden] {
+  display: none;
+}
+#chin > .cht {
+  margin-bottom: 2px;
+}
+#chin #chl {
+  padding: 8px 0 10px;
+}
+.chc {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  transition:
+    transform 0.12s,
+    background 0.12s;
+}
+.chc:hover {
+  transform: translateY(-1px);
+  border-color: var(--chc);
+}
+.chc.sel {
+  background: var(--chc);
+  border-color: var(--chc);
+  color: #fff;
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chc) 30%, transparent);
+}
+.chc.dn.sel {
+  background: #30c46b;
+  border-color: #30c46b;
+  box-shadow: 0 0 0 3px rgba(48, 196, 107, 0.35);
+}
+.chcard {
+  --cc: var(--acc);
+  border: 0;
+  border-left: 4px solid var(--cc);
+  border-radius: 10px;
+  padding: 11px 12px 12px;
+  gap: 6px;
+  background: color-mix(in srgb, var(--cc) 11%, var(--panel));
+}
+.chcard.bon {
+  --cc: #8a5cf6;
+}
+.chcard.bug {
+  --cc: #e5484d;
+}
+.chcard.dn {
+  --cc: #30c46b;
+}
+.chlab {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--cc);
+}
+.cth b {
+  font-size: 16px;
+}
+.chcard p {
+  font-size: 13.5px;
+}
+.chf {
+  margin-top: 4px;
+}
+.chf .chd {
+  order: 3;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 8px 14px;
+}
+.chd.pri.on {
+  background: #30c46b;
+  border-color: #30c46b;
+}
+/* A short glow when a mimic opens, so students notice the challenges. */
+#chbox.nudge {
+  animation: chglow 1.4s ease-in-out 3;
+}
+@keyframes chglow {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--hl) 55%, transparent);
+    border-color: var(--hl);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chbox.nudge {
+    animation: none;
+  }
+  .chbar i {
+    transition: none;
+  }
+}
