@@ -2952,3 +2952,10 @@ header .hinf {
     transition: none;
   }
 }
+
+/* While the flowchart picture is being made, switch colours instantly (no fades). */
+html.snap *,
+html.snap *::before,
+html.snap *::after {
+  transition: none !important;
+}

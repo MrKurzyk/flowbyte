@@ -88,7 +88,17 @@ async function copyFlowchartImage() {
     setStatus("There’s nothing to copy yet.");
     return;
   }
+  /* Always copy the light-mode picture, which suits documents and printing.
+     The styles are read straight away inside makeFlowchartPng, so the screen only switches for an instant. */
+  const root = document.documentElement,
+    screenTheme = root.dataset.theme;
+  root.classList.add("snap");
+  root.dataset.theme = "light";
+  draw();
   const pngPromise = makeFlowchartPng();
+  root.dataset.theme = screenTheme;
+  draw();
+  root.classList.remove("snap");
   let copied = false;
   try {
     if (navigator.clipboard && window.ClipboardItem) {
