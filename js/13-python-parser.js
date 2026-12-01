@@ -1,61 +1,65 @@
 /* FlowByte: GCSE Python: the tokenizer and parser. */
 
 /* ================= GCSE Python mode ================= */
+/** A Python float. Ints are plain JavaScript numbers; floats are wrapped so 2.0 still prints as 2.0. */
 class PyFloat {
-  constructor(v) {
-    this.v = v;
+  constructor(value) {
+    this.v = value;
   }
 }
+/** A Python error, with its type (e.g. "NameError") and the line it happened on. */
 class PyError extends Error {
-  constructor(t, m, ln) {
-    super(m);
-    this.t = t;
-    this.ln = ln;
+  constructor(type, message, lineNo) {
+    super(message);
+    this.t = type;
+    this.ln = lineNo;
   }
 }
-const makeTuple = (a) => ((a.tup = true), a);
+/** Marks a JavaScript array as a Python tuple. */
+const makeTuple = (items) => ((items.tup = true), items);
+/** A Python dictionary. Keys are stored by type and value, so 1 and "1" are different keys. */
 class PyDict {
   constructor() {
     this.m = new Map();
   }
-  static key(k) {
-    if ((Array.isArray(k) && !k.tup) || k instanceof PyDict)
-      throw new PyError("TypeError", `unhashable type: '${typeName(k)}'`);
-    return k instanceof PyFloat
-      ? Number.isInteger(k.v)
-        ? "n:" + k.v
-        : "f:" + k.v
-      : typeof k == "number"
-        ? "n:" + k
-        : typeof k == "boolean"
-          ? "n:" + +k
-          : typeof k + ":" + pyRepr(k);
+  static key(key) {
+    if ((Array.isArray(key) && !key.tup) || key instanceof PyDict)
+      throw new PyError("TypeError", `unhashable type: '${typeName(key)}'`);
+    return key instanceof PyFloat
+      ? Number.isInteger(key.v)
+        ? "n:" + key.v
+        : "f:" + key.v
+      : typeof key == "number"
+        ? "n:" + key
+        : typeof key == "boolean"
+          ? "n:" + +key
+          : typeof key + ":" + pyRepr(key);
   }
-  get(k) {
-    const e = this.m.get(PyDict.key(k));
-    if (!e) throw new PyError("KeyError", pyRepr(k));
-    return e[1];
+  get(key) {
+    const entry = this.m.get(PyDict.key(key));
+    if (!entry) throw new PyError("KeyError", pyRepr(key));
+    return entry[1];
   }
-  has(k) {
-    return this.m.has(PyDict.key(k));
+  has(key) {
+    return this.m.has(PyDict.key(key));
   }
-  set(k, v) {
-    const kk = PyDict.key(k),
-      e = this.m.get(kk);
-    if (e) e[1] = v;
-    else this.m.set(kk, [k, v]);
+  set(key, value) {
+    const storeKey = PyDict.key(key),
+      entry = this.m.get(storeKey);
+    if (entry) entry[1] = value;
+    else this.m.set(storeKey, [key, value]);
   }
-  del(k) {
-    if (!this.m.delete(PyDict.key(k))) throw new PyError("KeyError", pyRepr(k));
+  del(key) {
+    if (!this.m.delete(PyDict.key(key))) throw new PyError("KeyError", pyRepr(key));
   }
   keys() {
-    return [...this.m.values()].map((e) => e[0]);
+    return [...this.m.values()].map((entry) => entry[0]);
   }
   vals() {
-    return [...this.m.values()].map((e) => e[1]);
+    return [...this.m.values()].map((entry) => entry[1]);
   }
   items() {
-    return [...this.m.values()].map((e) => makeTuple([e[0], e[1]]));
+    return [...this.m.values()].map((entry) => makeTuple([entry[0], entry[1]]));
   }
   get size() {
     return this.m.size;
@@ -97,846 +101,951 @@ const UNSUPPORTED = {
   await: "async code isn't supported yet",
   nonlocal: "'nonlocal' isn't supported yet",
 };
+/** Splits Python source code into tokens (names, numbers, strings, operators) plus NL, INDENT and DEDENT tokens for lines and indentation. */
 function tokenizePython(src) {
   src = src
     .replace(/\r\n?/g, "\n")
     .replace(/[\u00a0\u2007\u202f]/g, " ")
     .replace(/[\u200b\ufeff]/g, "");
-  const T = [],
-    ind = [0],
-    n = src.length;
-  let i = 0,
+  const tokens = [],
+    indents = [0],
+    length = src.length;
+  let pos = 0,
     line = 1,
     depth = 0,
-    bol = true;
-  const push = (t, v, s, e, ln) => T.push({ t, v, s, e, ln: ln || line });
+    atLineStart = true;
+  /** Adds a token to the list. */
+  const push = (type, value, start, end, lineNo) =>
+    tokens.push({ t: type, v: value, s: start, e: end, ln: lineNo || line });
+  /** Reads a string literal starting at the current position, handling escapes and triple quotes. */
   function readStr(raw) {
-    const q = src[i],
-      s = i,
-      tri = src.startsWith(q + q + q, i);
-    i += tri ? 3 : 1;
-    let v = "";
+    const quoteChar = src[pos],
+      start = pos,
+      triple = src.startsWith(quoteChar + quoteChar + quoteChar, pos);
+    pos += triple ? 3 : 1;
+    let text = "";
     for (;;) {
-      if (i >= n)
+      if (pos >= length)
         throw new PyError("SyntaxError", "this string is missing its closing quote", line);
-      if (tri ? src.startsWith(q + q + q, i) : src[i] == q) {
-        i += tri ? 3 : 1;
+      if (triple ? src.startsWith(quoteChar + quoteChar + quoteChar, pos) : src[pos] == quoteChar) {
+        pos += triple ? 3 : 1;
         break;
       }
-      const c = src[i];
-      if (c == "\n") {
-        if (!tri)
+      const char = src[pos];
+      if (char == "\n") {
+        if (!triple)
           throw new PyError("SyntaxError", "this string is missing its closing quote", line);
         line++;
-        v += c;
-        i++;
+        text += char;
+        pos++;
         continue;
       }
-      if (c == "\\") {
-        const e = src[i + 1];
+      if (char == "\\") {
+        const nextChar = src[pos + 1];
         if (raw) {
-          v += c + (e ?? "");
-          i += 2;
-          if (e == "\n") line++;
+          text += char + (nextChar ?? "");
+          pos += 2;
+          if (nextChar == "\n") line++;
           continue;
         }
-        if (e == "\n") {
-          i += 2;
+        if (nextChar == "\n") {
+          pos += 2;
           line++;
           continue;
         }
-        v += { n: "\n", t: "\t", "\\": "\\", "'": "'", '"': '"', r: "\r", 0: "\0" }[e] ?? "\\" + e;
-        i += 2;
+        text +=
+          { n: "\n", t: "\t", "\\": "\\", "'": "'", '"': '"', r: "\r", 0: "\0" }[nextChar] ??
+          "\\" + nextChar;
+        pos += 2;
         continue;
       }
-      v += c;
-      i++;
+      text += char;
+      pos++;
     }
-    return { v, s };
+    return { v: text, s: start };
   }
-  while (i < n) {
-    if (bol && depth == 0) {
-      let j = i,
-        c = 0;
-      while (j < n && (src[j] == " " || src[j] == "\t" || src[j] == "\f")) {
-        c += src[j] == "\t" ? 4 : src[j] == " " ? 1 : 0;
-        j++;
+  while (pos < length) {
+    if (atLineStart && depth == 0) {
+      let scan = pos,
+        column = 0;
+      while (scan < length && (src[scan] == " " || src[scan] == "\t" || src[scan] == "\f")) {
+        column += src[scan] == "\t" ? 4 : src[scan] == " " ? 1 : 0;
+        scan++;
       }
-      if (j >= n) {
-        i = j;
+      if (scan >= length) {
+        pos = scan;
         break;
       }
-      if (src[j] == "\n") {
-        i = j + 1;
+      if (src[scan] == "\n") {
+        pos = scan + 1;
         line++;
         continue;
       }
-      if (src[j] == "#") {
-        while (j < n && src[j] != "\n") j++;
-        i = j;
+      if (src[scan] == "#") {
+        while (scan < length && src[scan] != "\n") scan++;
+        pos = scan;
         continue;
       }
-      if (src[j] == "\\" && src[j + 1] == "\n") {
-        i = j + 2;
+      if (src[scan] == "\\" && src[scan + 1] == "\n") {
+        pos = scan + 2;
         line++;
         continue;
       }
-      if (c > ind[ind.length - 1]) {
-        ind.push(c);
-        push("INDENT", "", j, j);
+      if (column > indents[indents.length - 1]) {
+        indents.push(column);
+        push("INDENT", "", scan, scan);
       } else {
-        while (c < ind[ind.length - 1]) {
-          ind.pop();
-          push("DEDENT", "", j, j);
+        while (column < indents[indents.length - 1]) {
+          indents.pop();
+          push("DEDENT", "", scan, scan);
         }
-        if (c != ind[ind.length - 1])
+        if (column != indents[indents.length - 1])
           throw new PyError(
             "IndentationError",
             "this line's indentation doesn't match any line above it",
             line,
           );
       }
-      i = j;
-      bol = false;
+      pos = scan;
+      atLineStart = false;
       continue;
     }
-    const ch = src[i];
-    if (ch == "\n") {
+    const currentChar = src[pos];
+    if (currentChar == "\n") {
       if (depth == 0) {
-        push("NL", "", i, i);
-        bol = true;
+        push("NL", "", pos, pos);
+        atLineStart = true;
       }
-      i++;
+      pos++;
       line++;
       continue;
     }
-    if (ch == " " || ch == "\t" || ch == "\f") {
-      i++;
+    if (currentChar == " " || currentChar == "\t" || currentChar == "\f") {
+      pos++;
       continue;
     }
-    if (ch == "#") {
-      while (i < n && src[i] != "\n") i++;
+    if (currentChar == "#") {
+      while (pos < length && src[pos] != "\n") pos++;
       continue;
     }
-    if (ch == "\\" && src[i + 1] == "\n") {
-      i += 2;
+    if (currentChar == "\\" && src[pos + 1] == "\n") {
+      pos += 2;
       line++;
       continue;
     }
-    if (/[0-9]/.test(ch) || (ch == "." && /[0-9]/.test(src[i + 1] || ""))) {
-      const m = /^(\d[\d_]*\.[\d_]*|\.\d[\d_]*|\d[\d_]*)([eE][-+]?\d+)?/.exec(src.slice(i))[0];
-      push("num", { v: +m.replace(/_/g, ""), f: /[.eE]/.test(m) }, i, i + m.length);
-      i += m.length;
+    if (/[0-9]/.test(currentChar) || (currentChar == "." && /[0-9]/.test(src[pos + 1] || ""))) {
+      const numText = /^(\d[\d_]*\.[\d_]*|\.\d[\d_]*|\d[\d_]*)([eE][-+]?\d+)?/.exec(
+        src.slice(pos),
+      )[0];
+      push(
+        "num",
+        { v: +numText.replace(/_/g, ""), f: /[.eE]/.test(numText) },
+        pos,
+        pos + numText.length,
+      );
+      pos += numText.length;
       continue;
     }
-    if (/[A-Za-z_\u00c0-\uffff]/.test(ch)) {
-      const m = /^[A-Za-z_\u00c0-\uffff][\w\u00c0-\uffff]*/.exec(src.slice(i))[0];
-      if (/^[rRbBfFuU]{1,2}$/.test(m) && (src[i + m.length] == '"' || src[i + m.length] == "'")) {
-        const fl = m.toLowerCase(),
-          s0 = i,
-          l0 = line;
-        i += m.length;
-        const r = readStr(fl.includes("r"));
-        push(fl.includes("f") ? "fstr" : "str", r.v, s0, i, l0);
+    if (/[A-Za-z_\u00c0-\uffff]/.test(currentChar)) {
+      const word = /^[A-Za-z_\u00c0-\uffff][\w\u00c0-\uffff]*/.exec(src.slice(pos))[0];
+      if (
+        /^[rRbBfFuU]{1,2}$/.test(word) &&
+        (src[pos + word.length] == '"' || src[pos + word.length] == "'")
+      ) {
+        const prefix = word.toLowerCase(),
+          prefixStart = pos,
+          startLine = line;
+        pos += word.length;
+        const strTok = readStr(prefix.includes("r"));
+        push(prefix.includes("f") ? "fstr" : "str", strTok.v, prefixStart, pos, startLine);
         continue;
       }
-      push(PY_KEYWORDS.has(m) ? "kw" : "name", m, i, i + m.length);
-      i += m.length;
+      push(PY_KEYWORDS.has(word) ? "kw" : "name", word, pos, pos + word.length);
+      pos += word.length;
       continue;
     }
-    if (ch == '"' || ch == "'") {
-      const l0 = line;
-      const r = readStr(false);
-      push("str", r.v, r.s, i, l0);
+    if (currentChar == '"' || currentChar == "'") {
+      const quoteLine = line;
+      const plainStr = readStr(false);
+      push("str", plainStr.v, plainStr.s, pos, quoteLine);
       continue;
     }
-    const op =
+    const operator =
       ["**=", "//=", "->", "**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%="].find(
-        (o) => src.startsWith(o, i),
-      ) || ch;
-    if (op.length == 1 && "&|^~@".includes(op))
-      throw new PyError("NotSupported", `the '${op}' operator isn't supported yet`, line);
-    if (op.length == 1 && !"+-*/%<>=()[]{},:.;".includes(op))
-      throw new PyError("SyntaxError", `Python doesn't understand the character '${ch}'`, line);
-    if ("([{".includes(op)) depth++;
-    if (")]}".includes(op)) depth = Math.max(0, depth - 1);
-    push("op", op, i, i + op.length);
-    i += op.length;
+        (candidate) => src.startsWith(candidate, pos),
+      ) || currentChar;
+    if (operator.length == 1 && "&|^~@".includes(operator))
+      throw new PyError("NotSupported", `the '${operator}' operator isn't supported yet`, line);
+    if (operator.length == 1 && !"+-*/%<>=()[]{},:.;".includes(operator))
+      throw new PyError(
+        "SyntaxError",
+        `Python doesn't understand the character '${currentChar}'`,
+        line,
+      );
+    if ("([{".includes(operator)) depth++;
+    if (")]}".includes(operator)) depth = Math.max(0, depth - 1);
+    push("op", operator, pos, pos + operator.length);
+    pos += operator.length;
   }
-  if (T.length && T[T.length - 1].t != "NL" && T[T.length - 1].t != "DEDENT") push("NL", "", n, n);
-  while (ind.length > 1) {
-    ind.pop();
-    push("DEDENT", "", n, n);
+  if (
+    tokens.length &&
+    tokens[tokens.length - 1].t != "NL" &&
+    tokens[tokens.length - 1].t != "DEDENT"
+  )
+    push("NL", "", length, length);
+  while (indents.length > 1) {
+    indents.pop();
+    push("DEDENT", "", length, length);
   }
-  push("EOF", "", n, n);
-  return T;
+  push("EOF", "", length, length);
+  return tokens;
 }
-function parsePython(src, mode, lnOff) {
-  const T = tokenizePython(src);
-  if (lnOff) T.forEach((t) => (t.ln += lnOff));
-  let p = 0;
-  const pk = () => T[p],
-    nx = () => T[p++],
-    last = () => T[Math.max(0, p - 1)];
-  const is = (t, v) => T[p].t == t && (v === undefined || T[p].v === v),
-    isOp = (v) => is("op", v),
-    isKw = (v) => is("kw", v);
-  const err = (m, tk = T[p]) => {
-    throw new PyError("SyntaxError", m, tk.ln);
+/** Parses Python source code into a tree of statements and expressions (only the parts of Python that GCSE needs). mode "expr" parses a single expression. */
+function parsePython(src, mode, lineOffset) {
+  const tokens = tokenizePython(src);
+  if (lineOffset) tokens.forEach((token) => (token.ln += lineOffset));
+  let pos = 0;
+  /** The current token. */
+  const peek = () => tokens[pos],
+    /** Moves to the next token and returns the current one. */
+    next = () => tokens[pos++],
+    previous = () => tokens[Math.max(0, pos - 1)];
+  /** True if the current token has the given type (and value, if given). */
+  const isToken = (type, value) =>
+      tokens[pos].t == type && (value === undefined || tokens[pos].v === value),
+    isOperator = (value) => isToken("op", value),
+    isKeyword = (value) => isToken("kw", value);
+  /** Stops with a SyntaxError at the token. */
+  const syntaxError = (message, token = tokens[pos]) => {
+    throw new PyError("SyntaxError", message, token.ln);
   };
-  const uns = (m, tk = T[p]) => {
-    throw new PyError("NotSupported", m, tk.ln);
+  /** Stops with a "not supported yet" error at the token. */
+  const notSupported = (message, token = tokens[pos]) => {
+    throw new PyError("NotSupported", message, token.ln);
   };
-  const want = (t, v, m) => {
-    if (!is(t, v)) err(m || (v ? `expected '${v}' here` : "something is missing here"));
-    return nx();
+  /** Checks the current token is what is expected, then moves past it. Otherwise a SyntaxError. */
+  const expect = (type, value, message) => {
+    if (!isToken(type, value))
+      syntaxError(message || (value ? `expected '${value}' here` : "something is missing here"));
+    return next();
   };
-  const fin = (o, s) => ((o.s = s.s), (o.e = last().e), (o.ln = s.ln), o);
-  const endOfStmt = () => is("NL") || is("EOF") || isOp(";");
-  function program() {
-    const b = [];
-    while (!is("EOF")) {
-      if (is("NL") || is("DEDENT")) {
-        nx();
+  /** Records where a parsed node starts and ends in the source, and its line number. */
+  const finish = (node, startTok) => (
+    (node.s = startTok.s),
+    (node.e = previous().e),
+    (node.ln = startTok.ln),
+    node
+  );
+  /** True at the end of a statement (end of line, end of file or a semicolon). */
+  const atStatementEnd = () => isToken("NL") || isToken("EOF") || isOperator(";");
+  /** Parses the whole program. */
+  function parseProgram() {
+    const body = [];
+    while (!isToken("EOF")) {
+      if (isToken("NL") || isToken("DEDENT")) {
+        next();
         continue;
       }
-      if (is("INDENT")) err("this line is indented but nothing above it needs indenting");
-      b.push(...stmt());
+      if (isToken("INDENT"))
+        syntaxError("this line is indented but nothing above it needs indenting");
+      body.push(...parseStatement());
     }
-    return { k: "prog", body: b };
+    return { k: "prog", body: body };
   }
-  function block() {
-    want("op", ":", "expected ':' at the end of this line");
-    if (!is("NL")) return simpleLine();
-    nx();
-    if (!is("INDENT")) err("the next line should be indented");
-    nx();
-    const b = [];
-    while (!is("DEDENT") && !is("EOF")) {
-      if (is("NL")) {
-        nx();
+  /** Parses an indented block after a colon (or a single statement on the same line). */
+  function parseBlock() {
+    expect("op", ":", "expected ':' at the end of this line");
+    if (!isToken("NL")) return parseSimpleLine();
+    next();
+    if (!isToken("INDENT")) syntaxError("the next line should be indented");
+    next();
+    const body = [];
+    while (!isToken("DEDENT") && !isToken("EOF")) {
+      if (isToken("NL")) {
+        next();
         continue;
       }
-      b.push(...stmt());
+      body.push(...parseStatement());
     }
-    if (is("DEDENT")) nx();
-    return b;
+    if (isToken("DEDENT")) next();
+    return body;
   }
-  function noElse() {
-    if (isKw("else")) uns("'else' after a loop isn't supported yet");
+  /** Python's "else" after a loop is not supported. */
+  function noLoopElse() {
+    if (isKeyword("else")) notSupported("'else' after a loop isn't supported yet");
   }
-  function stmt() {
-    const s = pk();
+  /** Parses one statement (with, if, while, for, def, or a simple statement). */
+  function parseStatement() {
+    const startTok = peek();
     if (
-      is("name", "with") &&
-      !(T[p + 1].t == "op" && ["=", "(", ".", "[", "+=", "-=", ","].includes(T[p + 1].v))
+      isToken("name", "with") &&
+      !(
+        tokens[pos + 1].t == "op" &&
+        ["=", "(", ".", "[", "+=", "-=", ","].includes(tokens[pos + 1].v)
+      )
     ) {
-      nx();
-      const e = expr();
-      if (!is("name", "as")) uns("'with' is only supported as: with open(...) as name:");
-      nx();
-      const v = want("name", undefined, "expected a name after 'as'").v;
-      const b = block();
-      const nm = { k: "name", id: v, s: e.s, e: e.s, ln: s.ln },
-        src0 = T.src || "";
+      next();
+      const openExpr = parseExpr();
+      if (!isToken("name", "as"))
+        notSupported("'with' is only supported as: with open(...) as name:");
+      next();
+      const fileVar = expect("name", undefined, "expected a name after 'as'").v;
+      const withBody = parseBlock();
+      const targetName = { k: "name", id: fileVar, s: openExpr.s, e: openExpr.s, ln: startTok.ln },
+        source = tokens.src || "";
       return [
         {
           k: "assign",
-          targets: [nm],
-          value: e,
-          ln: s.ln,
-          s: e.s,
-          e: e.e,
-          tx: v + " = " + src.slice(e.s, e.e),
+          targets: [targetName],
+          value: openExpr,
+          ln: startTok.ln,
+          s: openExpr.s,
+          e: openExpr.e,
+          tx: fileVar + " = " + src.slice(openExpr.s, openExpr.e),
         },
-        ...b,
+        ...withBody,
         {
           k: "expr",
           value: {
             k: "call",
-            f: { k: "attr", o: { k: "name", id: v }, a: "close" },
+            f: { k: "attr", o: { k: "name", id: fileVar }, a: "close" },
             args: [],
             kw: {},
           },
-          ln: s.ln,
-          tx: v + ".close()",
+          ln: startTok.ln,
+          tx: fileVar + ".close()",
         },
       ];
     }
     if (
-      is("name") &&
-      UNSUPPORTED[s.v] &&
-      !(T[p + 1].t == "op" && ["=", "(", ".", "[", "+=", "-=", ","].includes(T[p + 1].v))
+      isToken("name") &&
+      UNSUPPORTED[startTok.v] &&
+      !(
+        tokens[pos + 1].t == "op" &&
+        ["=", "(", ".", "[", "+=", "-=", ","].includes(tokens[pos + 1].v)
+      )
     )
-      uns(UNSUPPORTED[s.v]);
-    if (isKw("if")) return [ifs()];
-    if (isKw("while")) {
-      nx();
-      const t = expr();
-      const b = block();
-      noElse();
-      return [{ k: "while", test: t, body: b, ln: s.ln, s: s.s }];
+      notSupported(UNSUPPORTED[startTok.v]);
+    if (isKeyword("if")) return [parseIf()];
+    if (isKeyword("while")) {
+      next();
+      const test = parseExpr();
+      const whileBody = parseBlock();
+      noLoopElse();
+      return [{ k: "while", test: test, body: whileBody, ln: startTok.ln, s: startTok.s }];
     }
-    if (isKw("for")) {
-      nx();
-      const v = forTargets();
-      want("kw", "in", "expected 'in'");
-      const it = tupleE();
-      const b = block();
-      noElse();
-      return [{ k: "for", target: v, iter: it, body: b, ln: s.ln, s: s.s }];
+    if (isKeyword("for")) {
+      next();
+      const loopVar = parseForTargets();
+      expect("kw", "in", "expected 'in'");
+      const iterable = parseTuple();
+      const forBody = parseBlock();
+      noLoopElse();
+      return [
+        {
+          k: "for",
+          target: loopVar,
+          iter: iterable,
+          body: forBody,
+          ln: startTok.ln,
+          s: startTok.s,
+        },
+      ];
     }
-    if (isKw("def")) {
-      nx();
-      const nm = want("name", undefined, "expected a function name").v;
-      want("op", "(");
-      const ps = [];
-      while (!isOp(")")) {
-        if (isOp("*") || isOp("**")) uns("*args and **kwargs aren't supported yet");
-        const pn = want("name", undefined, "expected a parameter name").v;
-        let d = null;
-        if (isOp(":")) {
-          nx();
-          expr();
+    if (isKeyword("def")) {
+      next();
+      const fnName = expect("name", undefined, "expected a function name").v;
+      expect("op", "(");
+      const params = [];
+      while (!isOperator(")")) {
+        if (isOperator("*") || isOperator("**"))
+          notSupported("*args and **kwargs aren't supported yet");
+        const paramName = expect("name", undefined, "expected a parameter name").v;
+        let defaultValue = null;
+        if (isOperator(":")) {
+          next();
+          parseExpr();
         }
-        if (isOp("=")) {
-          nx();
-          d = expr();
+        if (isOperator("=")) {
+          next();
+          defaultValue = parseExpr();
         }
-        ps.push({ n: pn, d });
-        if (isOp(",")) nx();
+        params.push({ n: paramName, d: defaultValue });
+        if (isOperator(",")) next();
         else break;
       }
-      want("op", ")", "expected ')' here");
-      if (isOp("->")) {
-        nx();
-        expr();
+      expect("op", ")", "expected ')' here");
+      if (isOperator("->")) {
+        next();
+        parseExpr();
       }
-      const b = block();
-      return [{ k: "def", name: nm, params: ps, body: b, ln: s.ln }];
+      const defBody = parseBlock();
+      return [{ k: "def", name: fnName, params: params, body: defBody, ln: startTok.ln }];
     }
-    if (isKw("elif") || isKw("else")) err(`'${s.v}' must come straight after an if block`);
-    return simpleLine();
+    if (isKeyword("elif") || isKeyword("else"))
+      syntaxError(`'${startTok.v}' must come straight after an if block`);
+    return parseSimpleLine();
   }
-  function simpleLine() {
-    const r = simple();
-    while (isOp(";")) {
-      nx();
-      if (is("NL") || is("EOF")) break;
-      r.push(...simple());
+  /** Parses simple statements on one line, separated by semicolons. */
+  function parseSimpleLine() {
+    const stmts = parseSimple();
+    while (isOperator(";")) {
+      next();
+      if (isToken("NL") || isToken("EOF")) break;
+      stmts.push(...parseSimple());
     }
-    if (!is("EOF")) want("NL", undefined, "there's something extra at the end of this line");
-    return r;
+    if (!isToken("EOF")) expect("NL", undefined, "there's something extra at the end of this line");
+    return stmts;
   }
-  function forTargets() {
-    if (isOp("(")) {
-      nx();
-      const a = forTargets();
-      want("op", ")");
-      return a;
+  /** Parses the loop variable(s) after "for". */
+  function parseForTargets() {
+    if (isOperator("(")) {
+      next();
+      const names = parseForTargets();
+      expect("op", ")");
+      return names;
     }
-    const a = [want("name", undefined, "expected a variable name after 'for'").v];
-    while (isOp(",")) {
-      nx();
-      a.push(want("name", undefined, "expected a variable name").v);
+    const moreNames = [expect("name", undefined, "expected a variable name after 'for'").v];
+    while (isOperator(",")) {
+      next();
+      moreNames.push(expect("name", undefined, "expected a variable name").v);
     }
-    return a.length == 1 ? a[0] : a;
+    return moreNames.length == 1 ? moreNames[0] : moreNames;
   }
-  function ifs() {
-    const s = nx();
-    const t = expr();
-    const b = block();
-    let o = [];
-    if (isKw("elif")) o = [ifs()];
-    else if (isKw("else")) {
-      nx();
-      o = block();
+  /** Parses an if statement with its elif and else parts. */
+  function parseIf() {
+    const startTok = next();
+    const test = parseExpr();
+    const ifBody = parseBlock();
+    let elseBody = [];
+    if (isKeyword("elif")) elseBody = [parseIf()];
+    else if (isKeyword("else")) {
+      next();
+      elseBody = parseBlock();
     }
-    return { k: "if", test: t, body: b, orelse: o, ln: s.ln, s: s.s };
+    return { k: "if", test: test, body: ifBody, orelse: elseBody, ln: startTok.ln, s: startTok.s };
   }
-  function chkT(t) {
-    if (t.k == "name" || t.k == "index") return;
-    if (t.k == "tuple" || t.k == "list") {
-      t.a.forEach(chkT);
+  /** Checks something can be assigned to (a variable, a list item, or several of them). */
+  function checkTarget(target) {
+    if (target.k == "name" || target.k == "index") return;
+    if (target.k == "tuple" || target.k == "list") {
+      target.a.forEach(checkTarget);
       return;
     }
-    err("you can only store a value in a variable or a list item");
+    syntaxError("you can only store a value in a variable or a list item");
   }
-  function simple() {
-    const s = pk();
-    if (isKw("pass")) {
-      nx();
-      return [fin({ k: "pass" }, s)];
+  /** Parses a simple statement: pass, break, continue, return, global, import, del, assignment or an expression. */
+  function parseSimple() {
+    const startTok = peek();
+    if (isKeyword("pass")) {
+      next();
+      return [finish({ k: "pass" }, startTok)];
     }
-    if (isKw("break")) {
-      nx();
-      return [fin({ k: "break" }, s)];
+    if (isKeyword("break")) {
+      next();
+      return [finish({ k: "break" }, startTok)];
     }
-    if (isKw("continue")) {
-      nx();
-      return [fin({ k: "continue" }, s)];
+    if (isKeyword("continue")) {
+      next();
+      return [finish({ k: "continue" }, startTok)];
     }
-    if (isKw("return")) {
-      nx();
-      const v = endOfStmt() ? null : tupleE();
-      return [fin({ k: "return", value: v }, s)];
+    if (isKeyword("return")) {
+      next();
+      const value = atStatementEnd() ? null : parseTuple();
+      return [finish({ k: "return", value: value }, startTok)];
     }
-    if (isKw("global")) {
-      nx();
-      const ns = [want("name").v];
-      while (isOp(",")) {
-        nx();
-        ns.push(want("name").v);
+    if (isKeyword("global")) {
+      next();
+      const names = [expect("name").v];
+      while (isOperator(",")) {
+        next();
+        names.push(expect("name").v);
       }
-      return [fin({ k: "global", names: ns }, s)];
+      return [finish({ k: "global", names: names }, startTok)];
     }
-    if (isKw("import")) {
-      nx();
-      const m = [];
+    if (isKeyword("import")) {
+      next();
+      const modules = [];
       do {
-        if (m.length) nx();
-        let nm = want("name", undefined, "expected a module name after 'import'").v;
-        while (isOp(".")) {
-          nx();
-          nm += "." + want("name").v;
+        if (modules.length) next();
+        let moduleName = expect("name", undefined, "expected a module name after 'import'").v;
+        while (isOperator(".")) {
+          next();
+          moduleName += "." + expect("name").v;
         }
-        let al = nm;
-        if (is("name", "as") || isKw("as")) {
-          nx();
-          al = want("name", undefined, "expected a name after 'as'").v;
+        let alias = moduleName;
+        if (isToken("name", "as") || isKeyword("as")) {
+          next();
+          alias = expect("name", undefined, "expected a name after 'as'").v;
         }
-        m.push([nm, al]);
-      } while (isOp(","));
-      return [fin({ k: "import", mods: m }, s)];
+        modules.push([moduleName, alias]);
+      } while (isOperator(","));
+      return [finish({ k: "import", mods: modules }, startTok)];
     }
-    if (isKw("from")) {
-      nx();
-      let nm = want("name", undefined, "expected a module name after 'from'").v;
-      while (isOp(".")) {
-        nx();
-        nm += "." + want("name").v;
+    if (isKeyword("from")) {
+      next();
+      let fromModule = expect("name", undefined, "expected a module name after 'from'").v;
+      while (isOperator(".")) {
+        next();
+        fromModule += "." + expect("name").v;
       }
-      if (!isKw("import")) err("expected 'import' here, as in: from random import randint");
-      nx();
-      if (isOp("*")) {
-        nx();
-        return [fin({ k: "import", from: nm, star: true }, s)];
+      if (!isKeyword("import"))
+        syntaxError("expected 'import' here, as in: from random import randint");
+      next();
+      if (isOperator("*")) {
+        next();
+        return [finish({ k: "import", from: fromModule, star: true }, startTok)];
       }
-      const par = isOp("(");
-      if (par) nx();
-      const ns = [];
+      const bracketed = isOperator("(");
+      if (bracketed) next();
+      const fromNames = [];
       do {
-        if (ns.length) nx();
-        if (par && isOp(")")) break;
-        const a = want("name", undefined, "expected a name to import").v;
-        let al = a;
-        if (is("name", "as") || isKw("as")) {
-          nx();
-          al = want("name").v;
+        if (fromNames.length) next();
+        if (bracketed && isOperator(")")) break;
+        const importName = expect("name", undefined, "expected a name to import").v;
+        let nameAlias = importName;
+        if (isToken("name", "as") || isKeyword("as")) {
+          next();
+          nameAlias = expect("name").v;
         }
-        ns.push([a, al]);
-      } while (isOp(","));
-      if (par) want("op", ")");
-      return [fin({ k: "import", from: nm, names: ns }, s)];
+        fromNames.push([importName, nameAlias]);
+      } while (isOperator(","));
+      if (bracketed) expect("op", ")");
+      return [finish({ k: "import", from: fromModule, names: fromNames }, startTok)];
     }
-    if (is("name", "del") && T[p + 1].t == "name") {
-      nx();
-      const ts = [expr()];
-      while (isOp(",")) {
-        nx();
-        ts.push(expr());
+    if (isToken("name", "del") && tokens[pos + 1].t == "name") {
+      next();
+      const targets = [parseExpr()];
+      while (isOperator(",")) {
+        next();
+        targets.push(parseExpr());
       }
-      ts.forEach((t) => {
-        if (t.k != "name" && t.k != "index") err("you can only delete a variable or an item");
+      targets.forEach((target) => {
+        if (target.k != "name" && target.k != "index")
+          syntaxError("you can only delete a variable or an item");
       });
-      return [fin({ k: "del", ts }, s)];
+      return [finish({ k: "del", ts: targets }, startTok)];
     }
-    const e = tupleE();
-    if (isOp(":") && e.k == "name") {
-      nx();
-      expr();
-      if (!isOp("=")) return [fin({ k: "pass" }, s)];
+    const first = parseTuple();
+    if (isOperator(":") && first.k == "name") {
+      next();
+      parseExpr();
+      if (!isOperator("=")) return [finish({ k: "pass" }, startTok)];
     }
-    if (isOp("=")) {
-      const ts = [e];
-      let v;
+    if (isOperator("=")) {
+      const assignTargets = [first];
+      let assignedValue;
       for (;;) {
-        nx();
-        v = tupleE();
-        if (isOp("=")) ts.push(v);
+        next();
+        assignedValue = parseTuple();
+        if (isOperator("=")) assignTargets.push(assignedValue);
         else break;
       }
-      ts.forEach(chkT);
-      return [fin({ k: "assign", targets: ts, value: v }, s)];
+      assignTargets.forEach(checkTarget);
+      return [finish({ k: "assign", targets: assignTargets, value: assignedValue }, startTok)];
     }
-    const aug = ["+=", "-=", "*=", "/=", "//=", "%=", "**="].find((o) => isOp(o));
-    if (aug) {
-      if (e.k != "name" && e.k != "index") err("you can only update a variable or a list item");
-      nx();
-      const v = tupleE();
-      return [fin({ k: "aug", target: e, op: aug.slice(0, -1), value: v }, s)];
+    const augOp = ["+=", "-=", "*=", "/=", "//=", "%=", "**="].find((augOperator) =>
+      isOperator(augOperator),
+    );
+    if (augOp) {
+      if (first.k != "name" && first.k != "index")
+        syntaxError("you can only update a variable or a list item");
+      next();
+      const augValue = parseTuple();
+      return [
+        finish({ k: "aug", target: first, op: augOp.slice(0, -1), value: augValue }, startTok),
+      ];
     }
-    return [fin({ k: "expr", value: e }, s)];
+    return [finish({ k: "expr", value: first }, startTok)];
   }
-  function tupleE() {
-    const s = pk();
-    const e = expr();
-    if (!isOp(",")) return e;
-    const a = [e];
-    while (isOp(",")) {
-      nx();
-      if (endOfStmt() || isOp("=") || isOp(")") || isOp(":") || isOp("]")) break;
-      a.push(expr());
+  /** Parses expressions separated by commas into a tuple. */
+  function parseTuple() {
+    const startTok = peek();
+    const first = parseExpr();
+    if (!isOperator(",")) return first;
+    const items = [first];
+    while (isOperator(",")) {
+      next();
+      if (
+        atStatementEnd() ||
+        isOperator("=") ||
+        isOperator(")") ||
+        isOperator(":") ||
+        isOperator("]")
+      )
+        break;
+      items.push(parseExpr());
     }
-    return fin({ k: "tuple", a }, s);
+    return finish({ k: "tuple", a: items }, startTok);
   }
-  function expr() {
-    const s = pk();
-    if (is("name", "lambda")) uns(UNSUPPORTED.lambda);
-    const e = orE();
-    if (isKw("if")) {
-      nx();
-      const c = orE();
-      want("kw", "else", "expected 'else' to finish this one-line if");
-      const f = expr();
-      return fin({ k: "ifexp", c, a: e, b: f }, s);
+  /** Parses an expression, including "x if condition else y". The functions below handle each level of operator precedence, from or down to single values. */
+  function parseExpr() {
+    const startTok = peek();
+    if (isToken("name", "lambda")) notSupported(UNSUPPORTED.lambda);
+    const value = parseOr();
+    if (isKeyword("if")) {
+      next();
+      const condition = parseOr();
+      expect("kw", "else", "expected 'else' to finish this one-line if");
+      const otherwise = parseExpr();
+      return finish({ k: "ifexp", c: condition, a: value, b: otherwise }, startTok);
     }
-    return e;
+    return value;
   }
-  function orE() {
-    const s = pk();
-    let l = andE();
-    while (isKw("or")) {
-      nx();
-      l = fin({ k: "bool", op: "or", l, r: andE() }, s);
+  /** Conditions joined with or. */
+  function parseOr() {
+    const startTok = peek();
+    let left = parseAnd();
+    while (isKeyword("or")) {
+      next();
+      left = finish({ k: "bool", op: "or", l: left, r: parseAnd() }, startTok);
     }
-    return l;
+    return left;
   }
-  function andE() {
-    const s = pk();
-    let l = notE();
-    while (isKw("and")) {
-      nx();
-      l = fin({ k: "bool", op: "and", l, r: notE() }, s);
+  /** Conditions joined with and. */
+  function parseAnd() {
+    const startTok = peek();
+    let left = parseNot();
+    while (isKeyword("and")) {
+      next();
+      left = finish({ k: "bool", op: "and", l: left, r: parseNot() }, startTok);
     }
-    return l;
+    return left;
   }
-  function notE() {
-    const s = pk();
-    if (isKw("not")) {
-      nx();
-      return fin({ k: "un", op: "not", x: notE() }, s);
+  /** not in front of a condition. */
+  function parseNot() {
+    const startTok = peek();
+    if (isKeyword("not")) {
+      next();
+      return finish({ k: "un", op: "not", x: parseNot() }, startTok);
     }
-    return cmpE();
+    return parseCompare();
   }
-  function cmpE() {
-    const s = pk();
-    const f = addE(),
-      ops = [],
-      es = [f];
+  /** Comparisons, including chains like 1 < x < 5, and in / not in. */
+  function parseCompare() {
+    const startTok = peek();
+    const first = parseAdd(),
+      operators = [],
+      operands = [first];
     for (;;) {
-      let op = null;
-      if (["<", ">", "==", "!=", "<=", ">="].some((o) => isOp(o))) op = nx().v;
-      else if (isKw("in")) {
-        nx();
-        op = "in";
-      } else if (isKw("not") && T[p + 1].t == "kw" && T[p + 1].v == "in") {
-        nx();
-        nx();
-        op = "not in";
-      } else if (isKw("is")) {
-        nx();
-        if (isKw("not")) {
-          nx();
-          op = "!=";
-        } else op = "==";
+      let operator = null;
+      if (["<", ">", "==", "!=", "<=", ">="].some((candidate) => isOperator(candidate)))
+        operator = next().v;
+      else if (isKeyword("in")) {
+        next();
+        operator = "in";
+      } else if (isKeyword("not") && tokens[pos + 1].t == "kw" && tokens[pos + 1].v == "in") {
+        next();
+        next();
+        operator = "not in";
+      } else if (isKeyword("is")) {
+        next();
+        if (isKeyword("not")) {
+          next();
+          operator = "!=";
+        } else operator = "==";
       } else break;
-      ops.push(op);
-      es.push(addE());
+      operators.push(operator);
+      operands.push(parseAdd());
     }
-    if (isOp("=") && mode == "expr") err("use == to compare two values");
-    return ops.length ? fin({ k: "cmp", ops, es }, s) : f;
+    if (isOperator("=") && mode == "expr") syntaxError("use == to compare two values");
+    return operators.length ? finish({ k: "cmp", ops: operators, es: operands }, startTok) : first;
   }
-  function addE() {
-    const s = pk();
-    let l = mulE();
-    while (isOp("+") || isOp("-")) {
-      const o = nx().v;
-      l = fin({ k: "bin", op: o, l, r: mulE() }, s);
+  /** Adding and subtracting (+ and -). */
+  function parseAdd() {
+    const startTok = peek();
+    let left = parseMul();
+    while (isOperator("+") || isOperator("-")) {
+      const operator = next().v;
+      left = finish({ k: "bin", op: operator, l: left, r: parseMul() }, startTok);
     }
-    return l;
+    return left;
   }
-  function mulE() {
-    const s = pk();
-    let l = unE();
-    while (["*", "/", "//", "%"].some((o) => isOp(o))) {
-      const o = nx().v;
-      l = fin({ k: "bin", op: o, l, r: unE() }, s);
+  /** Multiplying and dividing (* / // %). */
+  function parseMul() {
+    const startTok = peek();
+    let left = parseUnary();
+    while (["*", "/", "//", "%"].some((candidate) => isOperator(candidate))) {
+      const operator = next().v;
+      left = finish({ k: "bin", op: operator, l: left, r: parseUnary() }, startTok);
     }
-    return l;
+    return left;
   }
-  function unE() {
-    const s = pk();
-    if (isOp("-") || isOp("+")) {
-      const o = nx().v;
-      return fin({ k: "un", op: o, x: unE() }, s);
+  /** A minus or plus sign in front of a value. */
+  function parseUnary() {
+    const startTok = peek();
+    if (isOperator("-") || isOperator("+")) {
+      const operator = next().v;
+      return finish({ k: "un", op: operator, x: parseUnary() }, startTok);
     }
-    return powE();
+    return parsePower();
   }
-  function powE() {
-    const s = pk();
-    const b = post();
-    if (isOp("**")) {
-      nx();
-      return fin({ k: "bin", op: "**", l: b, r: unE() }, s);
+  /** ** (power), which works right to left. */
+  function parsePower() {
+    const startTok = peek();
+    const base = parsePostfix();
+    if (isOperator("**")) {
+      next();
+      return finish({ k: "bin", op: "**", l: base, r: parseUnary() }, startTok);
     }
-    return b;
+    return base;
   }
-  function compRest(el, s) {
-    nx();
-    const v = forTargets();
-    want("kw", "in", "expected 'in'");
-    const it = orE();
+  /** Parses the "for ... in ... if ..." part of a list comprehension. */
+  function parseComprehension(element, startTok) {
+    next();
+    const loopVar = parseForTargets();
+    expect("kw", "in", "expected 'in'");
+    const iterable = parseOr();
     const conds = [];
-    while (isKw("if")) {
-      nx();
-      conds.push(orE());
+    while (isKeyword("if")) {
+      next();
+      conds.push(parseOr());
     }
-    if (isKw("for")) uns("comprehensions with more than one 'for' aren't supported yet");
-    return fin({ k: "lcomp", el, v, it, conds }, s);
+    if (isKeyword("for"))
+      notSupported("comprehensions with more than one 'for' aren't supported yet");
+    return finish({ k: "lcomp", el: element, v: loopVar, it: iterable, conds }, startTok);
   }
-  function post() {
-    const s = pk();
-    let e = atom();
+  /** Parses calls, indexing, slicing and .attribute after a value. */
+  function parsePostfix() {
+    const startTok = peek();
+    let result = parseAtom();
     for (;;) {
-      if (isOp("(")) {
-        nx();
-        const a = [],
-          kw = {};
-        while (!isOp(")")) {
-          if (isOp("*") || isOp("**")) uns("* and ** in function calls aren't supported yet");
-          if (is("name") && T[p + 1].t == "op" && T[p + 1].v == "=") {
-            const k = nx().v;
-            nx();
-            kw[k] = expr();
+      if (isOperator("(")) {
+        next();
+        const args = [],
+          kwargs = {};
+        while (!isOperator(")")) {
+          if (isOperator("*") || isOperator("**"))
+            notSupported("* and ** in function calls aren't supported yet");
+          if (isToken("name") && tokens[pos + 1].t == "op" && tokens[pos + 1].v == "=") {
+            const keyword = next().v;
+            next();
+            kwargs[keyword] = parseExpr();
           } else {
-            const s2 = pk(),
-              x = expr();
-            a.push(isKw("for") ? compRest(x, s2) : x);
+            const argStart = peek(),
+              arg = parseExpr();
+            args.push(isKeyword("for") ? parseComprehension(arg, argStart) : arg);
           }
-          if (isOp(",")) nx();
+          if (isOperator(",")) next();
           else break;
         }
-        want("op", ")", "expected ')' here");
-        e = fin({ k: "call", f: e, args: a, kw }, s);
-      } else if (isOp("[")) {
-        nx();
-        let lo = null,
-          hi = null,
-          st = null,
-          sl = false;
-        if (!isOp(":")) lo = tupleE();
-        if (isOp(":")) {
-          sl = true;
-          nx();
-          if (!isOp("]") && !isOp(":")) hi = expr();
-          if (isOp(":")) {
-            nx();
-            if (!isOp("]")) st = expr();
+        expect("op", ")", "expected ')' here");
+        result = finish({ k: "call", f: result, args: args, kw: kwargs }, startTok);
+      } else if (isOperator("[")) {
+        next();
+        let start = null,
+          stop = null,
+          step = null,
+          isSlice = false;
+        if (!isOperator(":")) start = parseTuple();
+        if (isOperator(":")) {
+          isSlice = true;
+          next();
+          if (!isOperator("]") && !isOperator(":")) stop = parseExpr();
+          if (isOperator(":")) {
+            next();
+            if (!isOperator("]")) step = parseExpr();
           }
         }
-        if (!sl && !lo) err("something is missing inside [ ]");
-        want("op", "]", "expected ']' here");
-        e = sl ? fin({ k: "slice", o: e, lo, hi, st }, s) : fin({ k: "index", o: e, i: lo }, s);
-      } else if (isOp(".")) {
-        nx();
-        const a = want("name", undefined, "expected a name after '.'").v;
-        e = fin({ k: "attr", o: e, a }, s);
+        if (!isSlice && !start) syntaxError("something is missing inside [ ]");
+        expect("op", "]", "expected ']' here");
+        result = isSlice
+          ? finish({ k: "slice", o: result, lo: start, hi: stop, st: step }, startTok)
+          : finish({ k: "index", o: result, i: start }, startTok);
+      } else if (isOperator(".")) {
+        next();
+        const member = expect("name", undefined, "expected a name after '.'").v;
+        result = finish({ k: "attr", o: result, a: member }, startTok);
       } else break;
     }
-    return e;
+    return result;
   }
-  function atom() {
-    const s = pk();
-    if (is("num")) {
-      nx();
-      return fin({ k: "num", v: s.v.v, f: s.v.f }, s);
+  /** Parses a single value: a number, string, f-string, name, True/False/None, or something in brackets. */
+  function parseAtom() {
+    const startTok = peek();
+    if (isToken("num")) {
+      next();
+      return finish({ k: "num", v: startTok.v.v, f: startTok.v.f }, startTok);
     }
-    if (is("str") || is("fstr")) {
+    if (isToken("str") || isToken("fstr")) {
       const parts = [];
       let plain = true;
-      while (is("str") || is("fstr")) {
-        const t = nx();
-        if (t.t == "fstr") {
+      while (isToken("str") || isToken("fstr")) {
+        const part = next();
+        if (part.t == "fstr") {
           plain = false;
-          parts.push(...fparts(t.v, t.ln));
-        } else parts.push(t.v);
+          parts.push(...parseFString(part.v, part.ln));
+        } else parts.push(part.v);
       }
-      return plain ? fin({ k: "str", v: parts.join("") }, s) : fin({ k: "fstr", parts }, s);
+      return plain
+        ? finish({ k: "str", v: parts.join("") }, startTok)
+        : finish({ k: "fstr", parts }, startTok);
     }
-    if (is("name")) {
-      if (s.v == "lambda") uns(UNSUPPORTED.lambda);
-      nx();
-      return fin({ k: "name", id: s.v }, s);
+    if (isToken("name")) {
+      if (startTok.v == "lambda") notSupported(UNSUPPORTED.lambda);
+      next();
+      return finish({ k: "name", id: startTok.v }, startTok);
     }
-    if (isKw("True") || isKw("False")) {
-      nx();
-      return fin({ k: "const", v: s.v == "True" }, s);
+    if (isKeyword("True") || isKeyword("False")) {
+      next();
+      return finish({ k: "const", v: startTok.v == "True" }, startTok);
     }
-    if (isKw("None")) {
-      nx();
-      return fin({ k: "const", v: null }, s);
+    if (isKeyword("None")) {
+      next();
+      return finish({ k: "const", v: null }, startTok);
     }
-    if (isOp("(")) {
-      nx();
-      if (isOp(")")) {
-        nx();
-        return fin({ k: "tuple", a: [] }, s);
+    if (isOperator("(")) {
+      next();
+      if (isOperator(")")) {
+        next();
+        return finish({ k: "tuple", a: [] }, startTok);
       }
-      const s2 = pk(),
-        e = expr();
-      if (isKw("for")) {
-        const c = compRest(e, s2);
-        want("op", ")", "expected ')' here");
-        return fin(c, s);
+      const innerStart = peek(),
+        first = parseExpr();
+      if (isKeyword("for")) {
+        const comp = parseComprehension(first, innerStart);
+        expect("op", ")", "expected ')' here");
+        return finish(comp, startTok);
       }
-      if (isOp(",")) {
-        const a = [e];
-        while (isOp(",")) {
-          nx();
-          if (isOp(")")) break;
-          a.push(expr());
+      if (isOperator(",")) {
+        const items = [first];
+        while (isOperator(",")) {
+          next();
+          if (isOperator(")")) break;
+          items.push(parseExpr());
         }
-        want("op", ")", "expected ')' here");
-        return fin({ k: "tuple", a }, s);
+        expect("op", ")", "expected ')' here");
+        return finish({ k: "tuple", a: items }, startTok);
       }
-      want("op", ")", "expected ')' here");
-      return fin(e, s);
+      expect("op", ")", "expected ')' here");
+      return finish(first, startTok);
     }
-    if (isOp("[")) {
-      nx();
-      if (isOp("]")) {
-        nx();
-        return fin({ k: "list", a: [] }, s);
+    if (isOperator("[")) {
+      next();
+      if (isOperator("]")) {
+        next();
+        return finish({ k: "list", a: [] }, startTok);
       }
-      const s2 = pk(),
-        e = expr();
-      if (isKw("for")) {
-        const c = compRest(e, s2);
-        want("op", "]", "expected ']' here");
-        return fin(c, s);
+      const dictStart = peek(),
+        firstItem = parseExpr();
+      if (isKeyword("for")) {
+        const dictComp = parseComprehension(firstItem, dictStart);
+        expect("op", "]", "expected ']' here");
+        return finish(dictComp, startTok);
       }
-      const a = [e];
-      while (isOp(",")) {
-        nx();
-        if (isOp("]")) break;
-        a.push(expr());
+      const dictItems = [firstItem];
+      while (isOperator(",")) {
+        next();
+        if (isOperator("]")) break;
+        dictItems.push(parseExpr());
       }
-      want("op", "]", "expected ']' here");
-      return fin({ k: "list", a }, s);
+      expect("op", "]", "expected ']' here");
+      return finish({ k: "list", a: dictItems }, startTok);
     }
-    if (isOp("{")) {
-      nx();
-      const ks = [],
-        vs = [];
-      if (isOp("}")) {
-        nx();
-        return fin({ k: "dict", ks, vs }, s);
+    if (isOperator("{")) {
+      next();
+      const keys = [],
+        values = [];
+      if (isOperator("}")) {
+        next();
+        return finish({ k: "dict", ks: keys, vs: values }, startTok);
       }
       for (;;) {
-        const k = expr();
-        if (!isOp(":")) uns("sets aren't supported yet - use a list");
-        nx();
-        const v = expr();
-        ks.push(k);
-        vs.push(v);
-        if (isKw("for")) uns("dictionary comprehensions aren't supported yet");
-        if (isOp(",")) {
-          nx();
-          if (isOp("}")) break;
+        const key = parseExpr();
+        if (!isOperator(":")) notSupported("sets aren't supported yet - use a list");
+        next();
+        const value = parseExpr();
+        keys.push(key);
+        values.push(value);
+        if (isKeyword("for")) notSupported("dictionary comprehensions aren't supported yet");
+        if (isOperator(",")) {
+          next();
+          if (isOperator("}")) break;
           continue;
         }
         break;
       }
-      want("op", "}", "expected '}' here");
-      return fin({ k: "dict", ks, vs }, s);
+      expect("op", "}", "expected '}' here");
+      return finish({ k: "dict", ks: keys, vs: values }, startTok);
     }
-    if (is("NL") || is("EOF")) err("this line ends too soon");
-    err(`didn't expect '${s.v || s.t}' here`);
+    if (isToken("NL") || isToken("EOF")) syntaxError("this line ends too soon");
+    syntaxError(`didn't expect '${startTok.v || startTok.t}' here`);
   }
-  function fparts(raw, ln) {
+  /** Splits an f-string into plain text and {expression} parts. */
+  function parseFString(text, lineNo) {
     const out = [];
-    let i = 0,
-      lit = "";
-    while (i < raw.length) {
-      const c = raw[i];
-      if (c == "{" && raw[i + 1] == "{") {
-        lit += "{";
-        i += 2;
+    let pos = 0,
+      literal = "";
+    while (pos < text.length) {
+      const char = text[pos];
+      if (char == "{" && text[pos + 1] == "{") {
+        literal += "{";
+        pos += 2;
         continue;
       }
-      if (c == "}" && raw[i + 1] == "}") {
-        lit += "}";
-        i += 2;
+      if (char == "}" && text[pos + 1] == "}") {
+        literal += "}";
+        pos += 2;
         continue;
       }
-      if (c == "{") {
-        if (lit) out.push(lit);
-        lit = "";
-        let j = i + 1,
-          d = 0,
-          q = null;
-        for (; j < raw.length; j++) {
-          const x = raw[j];
-          if (q) {
-            if (x == q) q = null;
+      if (char == "{") {
+        if (literal) out.push(literal);
+        literal = "";
+        let end = pos + 1,
+          depth = 0,
+          quoteChar = null;
+        for (; end < text.length; end++) {
+          const exprChar = text[end];
+          if (quoteChar) {
+            if (exprChar == quoteChar) quoteChar = null;
             continue;
           }
-          if (x == '"' || x == "'") q = x;
-          else if ("([{".includes(x)) d++;
-          else if (")]}".includes(x)) {
-            if (x == "}" && d == 0) break;
-            d--;
+          if (exprChar == '"' || exprChar == "'") quoteChar = exprChar;
+          else if ("([{".includes(exprChar)) depth++;
+          else if (")]}".includes(exprChar)) {
+            if (exprChar == "}" && depth == 0) break;
+            depth--;
           }
         }
-        if (j >= raw.length) throw new PyError("SyntaxError", "this f-string is missing a '}'", ln);
-        let inner = raw.slice(i + 1, j),
+        if (end >= text.length)
+          throw new PyError("SyntaxError", "this f-string is missing a '}'", lineNo);
+        let inner = text.slice(pos + 1, end),
           spec = "",
-          dd = 0,
-          qq = null;
-        for (let k = 0; k < inner.length; k++) {
-          const x = inner[k];
-          if (qq) {
-            if (x == qq) qq = null;
+          innerDepth = 0,
+          innerQuote = null;
+        for (let index = 0; index < inner.length; index++) {
+          const innerChar = inner[index];
+          if (innerQuote) {
+            if (innerChar == innerQuote) innerQuote = null;
             continue;
           }
-          if (x == '"' || x == "'") qq = x;
-          else if ("([{".includes(x)) dd++;
-          else if (")]}".includes(x)) dd--;
-          else if (x == ":" && dd == 0 && inner[k + 1] != "=") {
-            spec = inner.slice(k + 1);
-            inner = inner.slice(0, k);
+          if (innerChar == '"' || innerChar == "'") innerQuote = innerChar;
+          else if ("([{".includes(innerChar)) innerDepth++;
+          else if (")]}".includes(innerChar)) innerDepth--;
+          else if (innerChar == ":" && innerDepth == 0 && inner[index + 1] != "=") {
+            spec = inner.slice(index + 1);
+            inner = inner.slice(0, index);
             break;
           }
         }
         inner = inner.replace(/![rsa]\s*$/, "");
-        out.push({ e: parsePython(inner, "expr", ln - 1), spec });
-        i = j + 1;
+        out.push({ e: parsePython(inner, "expr", lineNo - 1), spec });
+        pos = end + 1;
         continue;
       }
-      lit += c;
-      i++;
+      literal += char;
+      pos++;
     }
-    if (lit) out.push(lit);
+    if (literal) out.push(literal);
     return out;
   }
   if (mode == "expr") {
-    while (is("NL")) nx();
-    if (is("EOF")) err("this is empty");
-    const e = tupleE();
-    while (is("NL")) nx();
-    if (!is("EOF")) err("there's something extra at the end");
-    return e;
+    while (isToken("NL")) next();
+    if (isToken("EOF")) syntaxError("this is empty");
+    const expr = parseTuple();
+    while (isToken("NL")) next();
+    if (!isToken("EOF")) syntaxError("there's something extra at the end");
+    return expr;
   }
-  return program();
+  return parseProgram();
 }

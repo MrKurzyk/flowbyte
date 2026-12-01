@@ -6,170 +6,200 @@ const ghost = document.createElement("div");
 ghost.id = "ghost";
 ghost.setAttribute("aria-hidden", "true");
 document.body.append(ghost);
-const addShapeHandlers = {};
-document.querySelectorAll("[data-add]").forEach((b) => {
-  addShapeHandlers[b.dataset.add] = b.onclick;
-  b.onclick = (e) => {
-    if (e && e.detail === 0) {
-      const n0 = flow.n.length;
-      addShapeHandlers[b.dataset.add]();
-      if (flow.n.length > n0) setStatus("Added. Drag it where you want it.");
+const SHAPE_BUTTON_HANDLERS = {};
+document.querySelectorAll("[data-add]").forEach((button) => {
+  SHAPE_BUTTON_HANDLERS[button.dataset.add] = button.onclick;
+  button.onclick = (event) => {
+    if (event && event.detail === 0) {
+      const countBefore = flow.n.length;
+      SHAPE_BUTTON_HANDLERS[button.dataset.add]();
+      if (flow.n.length > countBefore) setStatus("Added. Drag it where you want it.");
     }
   };
 });
-function ghostSvg(k) {
-  const w = blockWidth,
-    h = k == "dec" ? 60 : BLOCK_H,
-    lbl = document.querySelector(`[data-add=${k}] span`).textContent;
-  let sh;
-  if (k == "term") sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${h / 2}"/>`;
-  else if (k == "out") sh = `<polygon points="15,1 ${w - 1},1 ${w - 15},${h - 1} 1,${h - 1}"/>`;
-  else if (k == "dec")
-    sh = `<polygon points="${w / 2},1 ${w - 1},${h / 2} ${w / 2},${h - 1} 1,${h / 2}"/>`;
-  else if (k == "sub")
-    sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="2"/><path d="M12 1V${h - 1}M${w - 12} 1V${h - 1}"/>`;
-  else sh = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="3"/>`;
-  return `<svg width="${w * zoom}" height="${h * zoom}" viewBox="0 0 ${w} ${h}"><g fill="rgba(42,98,214,.18)" stroke="#2a62d6" stroke-width="2" stroke-dasharray="5 3">${sh}</g><text x="${w / 2}" y="${h / 2 + 4}" text-anchor="middle" style="font:600 12px system-ui,sans-serif;fill:#2a62d6">${escapeHtml(lbl)}</text></svg>`;
+/** Builds the SVG for the "ghost" shape that follows the pointer while you place a new block. */
+function ghostShapeSvg(kind) {
+  const width = blockWidth,
+    height = kind == "dec" ? 60 : BLOCK_H,
+    labelText = document.querySelector(`[data-add=${kind}] span`).textContent;
+  let shape;
+  if (kind == "term")
+    shape = `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="${height / 2}"/>`;
+  else if (kind == "out")
+    shape = `<polygon points="15,1 ${width - 1},1 ${width - 15},${height - 1} 1,${height - 1}"/>`;
+  else if (kind == "dec")
+    shape = `<polygon points="${width / 2},1 ${width - 1},${height / 2} ${width / 2},${height - 1} 1,${height / 2}"/>`;
+  else if (kind == "sub")
+    shape = `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="2"/><path d="M12 1V${height - 1}M${width - 12} 1V${height - 1}"/>`;
+  else shape = `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="3"/>`;
+  return `<svg width="${width * zoom}" height="${height * zoom}" viewBox="0 0 ${width} ${height}"><g fill="rgba(42,98,214,.18)" stroke="#2a62d6" stroke-width="2" stroke-dasharray="5 3">${shape}</g><text x="${width / 2}" y="${height / 2 + 4}" text-anchor="middle" style="font:600 12px system-ui,sans-serif;fill:#2a62d6">${escapeHtml(labelText)}</text></svg>`;
 }
-function ghostAt(x, y) {
-  ghost.style.left = x + "px";
-  ghost.style.top = y + "px";
+/** Moves the ghost shape to follow the pointer. */
+function moveGhost(clientX, clientY) {
+  ghost.style.left = clientX + "px";
+  ghost.style.top = clientY + "px";
 }
-const overCanvas = (x, y) => {
-  const r = $("#cv").getBoundingClientRect();
-  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+/** True if the point (x, y) on the screen is over the flowchart canvas. */
+const isOverCanvas = (clientX, clientY) => {
+  const rect = $("#cv").getBoundingClientRect();
+  return (
+    clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+  );
 };
-function stopPlacing(msg) {
+/** Stops placing a shape and shows a message. */
+function stopPlacing(message) {
   if (!placing) return;
   placing.btn.classList.remove("pri");
   placing = null;
   ghost.style.display = "none";
   document.body.classList.remove("placing");
-  if (msg !== undefined) setStatus(msg);
+  if (message !== undefined) setStatus(message);
 }
-function placeAt(k, cx, cy) {
-  const r = canvasSvg.getBoundingClientRect(),
-    px = (cx - r.left) / zoom,
-    py = (cy - r.top) / zoom,
-    n0 = flow.n.length;
-  addShapeHandlers[k]();
-  if (flow.n.length <= n0) return false;
-  const n = flow.n[flow.n.length - 1];
-  n.x = Math.max(0, Math.round((px - blockWidth / 2) / 10) * 10);
-  n.y = Math.max(0, Math.round((py - blockHeight(n) / 2) / 10) * 10);
+/** Adds a new block of the given kind where the pointer was released on the canvas. */
+function placeShapeAt(kind, clientX, clientY) {
+  const rect = canvasSvg.getBoundingClientRect(),
+    canvasX = (clientX - rect.left) / zoom,
+    canvasY = (clientY - rect.top) / zoom,
+    countBefore = flow.n.length;
+  SHAPE_BUTTON_HANDLERS[kind]();
+  if (flow.n.length <= countBefore) return false;
+  const node = flow.n[flow.n.length - 1];
+  node.x = Math.max(0, Math.round((canvasX - blockWidth / 2) / 10) * 10);
+  node.y = Math.max(0, Math.round((canvasY - blockHeight(node) / 2) / 10) * 10);
   routeCache.k = "";
   draw();
   showInspector();
   return true;
 }
-document.querySelectorAll("[data-add]").forEach((b) => {
-  b.style.touchAction = "none";
-  b.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const k = b.dataset.add;
-    if (placing && placing.k == k && !placing.down) {
+document.querySelectorAll("[data-add]").forEach((button) => {
+  button.style.touchAction = "none";
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const kind = button.dataset.add;
+    if (placing && placing.k == kind && !placing.down) {
       stopPlacing("");
       return;
     }
     stopPlacing();
-    placing = { k, btn: b, down: true, moved: false, sx: e.clientX, sy: e.clientY };
-    b.classList.add("pri");
-    ghost.innerHTML = ghostSvg(k);
+    placing = {
+      k: kind,
+      btn: button,
+      down: true,
+      moved: false,
+      sx: event.clientX,
+      sy: event.clientY,
+    };
+    button.classList.add("pri");
+    ghost.innerHTML = ghostShapeSvg(kind);
     ghost.style.display = "block";
-    ghostAt(e.clientX, e.clientY);
+    moveGhost(event.clientX, event.clientY);
     document.body.classList.add("placing");
   });
 });
-addEventListener("pointermove", (e) => {
+addEventListener("pointermove", (event) => {
   if (!placing) return;
-  ghostAt(e.clientX, e.clientY);
-  if (placing.down && Math.hypot(e.clientX - placing.sx, e.clientY - placing.sy) > 6)
+  moveGhost(event.clientX, event.clientY);
+  if (placing.down && Math.hypot(event.clientX - placing.sx, event.clientY - placing.sy) > 6)
     placing.moved = true;
 });
-addEventListener("pointerup", (e) => {
+addEventListener("pointerup", (event) => {
   if (!placing || !placing.down) return;
   placing.down = false;
   if (placing.moved) {
-    const k = placing.k;
+    const kind = placing.k;
     stopPlacing();
-    if (overCanvas(e.clientX, e.clientY)) {
-      if (placeAt(k, e.clientX, e.clientY) && !/^(Make|Add) /.test($("#st").textContent))
+    if (isOverCanvas(event.clientX, event.clientY)) {
+      if (
+        placeShapeAt(kind, event.clientX, event.clientY) &&
+        !/^(Make|Add) /.test($("#st").textContent)
+      )
         setStatus("");
     } else setStatus("Drop it on the flowchart area to add it.");
   } else setStatus("Click on the flowchart where you want it. Press Esc to cancel.");
 });
 $("#cv").addEventListener(
   "pointerdown",
-  (e) => {
+  (event) => {
     if (!placing || placing.down) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const k = placing.k;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const kind = placing.k;
     stopPlacing("");
-    placeAt(k, e.clientX, e.clientY);
+    placeShapeAt(kind, event.clientX, event.clientY);
   },
   { capture: true },
 );
-addEventListener("keydown", (e) => {
-  if (e.key == "Escape" && placing) stopPlacing("Cancelled.");
+addEventListener("keydown", (event) => {
+  if (event.key == "Escape" && placing) stopPlacing("Cancelled.");
 });
 
 /* ---- advanced shapes (KS3) ---- */
-function advOpen(o) {
-  $("#adv").hidden = !o;
-  $("#vbox").hidden = !o;
+/** Opens or closes the Advanced shapes section (KS3). */
+function setAdvancedOpen(open) {
+  $("#adv").hidden = !open;
+  $("#vbox").hidden = !open;
   layoutAside();
-  $("#advt").setAttribute("aria-expanded", o);
+  $("#advt").setAttribute("aria-expanded", open);
 }
-$("#advt").onclick = () => advOpen($("#adv").hidden);
+$("#advt").onclick = () => setAdvancedOpen($("#adv").hidden);
 
 /* ---- line jumps where arrows cross ---- */
-function lineJumps(RT) {
-  const P = RT.map((d) =>
-      d && d[0] == "M" && !d.includes("A")
-        ? d
+/** Adds small "hops" where horizontal arrows cross vertical ones, so crossing lines are easy to tell apart. */
+function lineJumps(routes) {
+  const paths = routes.map((path) =>
+      path && path[0] == "M" && !path.includes("A")
+        ? path
             .slice(1)
             .split("L")
-            .map((q) => q.split(",").map(Number))
+            .map((point) => point.split(",").map(Number))
         : null,
     ),
-    V = [],
-    r = 6;
-  P.forEach((pts, i) => {
-    if (!pts) return;
-    for (let k = 1; k < pts.length; k++) {
-      const a = pts[k - 1],
-        b = pts[k];
-      if (a[0] == b[0] && a[1] != b[1])
-        V.push({ i, x: a[0], y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
+    verticals = [],
+    jumpRadius = 6;
+  paths.forEach((points, index) => {
+    if (!points) return;
+    for (let segment = 1; segment < points.length; segment++) {
+      const start = points[segment - 1],
+        end = points[segment];
+      if (start[0] == end[0] && start[1] != end[1])
+        verticals.push({
+          i: index,
+          x: start[0],
+          y0: Math.min(start[1], end[1]),
+          y1: Math.max(start[1], end[1]),
+        });
     }
   });
-  return P.map((pts, i) => {
-    if (!pts) return RT[i] || "";
-    let d = "M" + pts[0].join(",");
-    for (let k = 1; k < pts.length; k++) {
-      const a = pts[k - 1],
-        b = pts[k];
-      if (a[1] == b[1] && a[0] != b[0]) {
-        const dir = b[0] > a[0] ? 1 : -1,
-          y = a[1];
-        const xs = V.filter(
-          (v) =>
-            v.i != i &&
-            v.y0 < y - 1 &&
-            v.y1 > y + 1 &&
-            (v.x - a[0]) * dir > r + 2 &&
-            (b[0] - v.x) * dir > r + 2,
-        )
-          .map((v) => v.x)
-          .sort((p, q) => (p - q) * dir)
-          .filter((x, j, arr) => j == 0 || Math.abs(x - arr[j - 1]) > 2 * r + 2);
-        for (const x of xs)
-          d += `L${x - r * dir},${y}A${r},${r} 0 0 ${dir > 0 ? 1 : 0} ${x + r * dir},${y}`;
+  return paths.map((points, index) => {
+    if (!points) return routes[index] || "";
+    let path = "M" + points[0].join(",");
+    for (let segment = 1; segment < points.length; segment++) {
+      const start = points[segment - 1],
+        end = points[segment];
+      if (start[1] == end[1] && start[0] != end[0]) {
+        const direction = end[0] > start[0] ? 1 : -1,
+          lineY = start[1];
+        const crossings = verticals
+          .filter(
+            (vertical) =>
+              vertical.i != index &&
+              vertical.y0 < lineY - 1 &&
+              vertical.y1 > lineY + 1 &&
+              (vertical.x - start[0]) * direction > jumpRadius + 2 &&
+              (end[0] - vertical.x) * direction > jumpRadius + 2,
+          )
+          .map((vertical) => vertical.x)
+          .sort((first, second) => (first - second) * direction)
+          .filter(
+            (crossX, position, list) =>
+              position == 0 || Math.abs(crossX - list[position - 1]) > 2 * jumpRadius + 2,
+          );
+        for (const crossX of crossings)
+          path += `L${crossX - jumpRadius * direction},${lineY}A${jumpRadius},${jumpRadius} 0 0 ${direction > 0 ? 1 : 0} ${crossX + jumpRadius * direction},${lineY}`;
       }
-      d += "L" + b.join(",");
+      path += "L" + end.join(",");
     }
-    return d;
+    return path;
   });
 }

@@ -1,20 +1,21 @@
 /* FlowByte: Copy image: turns the flowchart into a PNG on the clipboard. */
 
 /* ---- export the flowchart as a PNG picture ---- */
-async function makePng() {
-  const sv = $("#svg"),
-    bb = sv.getBBox();
-  if (!bb.width) throw Error("empty");
-  const P = 24,
-    x = bb.x - P,
-    y = bb.y - P,
-    w = bb.width + 2 * P,
-    h = bb.height + 2 * P,
-    sc = 2,
-    cl = sv.cloneNode(true),
-    A = [...sv.querySelectorAll("*")],
-    B = [...cl.querySelectorAll("*")];
-  const props = [
+/** Draws the flowchart as a PNG picture. Copies every computed style onto a clone of the SVG so the picture looks exactly like the screen, then paints it onto a canvas at double size. */
+async function makeFlowchartPng() {
+  const svgElement = $("#svg"),
+    bounds = svgElement.getBBox();
+  if (!bounds.width) throw Error("empty");
+  const padding = 24,
+    left = bounds.x - padding,
+    top = bounds.y - padding,
+    width = bounds.width + 2 * padding,
+    height = bounds.height + 2 * padding,
+    scale = 2,
+    svgCopy = svgElement.cloneNode(true),
+    originalElements = [...svgElement.querySelectorAll("*")],
+    copiedElements = [...svgCopy.querySelectorAll("*")];
+  const styleProps = [
     "fill",
     "fill-opacity",
     "stroke",
@@ -35,79 +36,84 @@ async function makePng() {
     "visibility",
     "paint-order",
   ];
-  A.forEach((e, i) => {
-    const c = B[i];
-    if (!c) return;
-    const cs = getComputedStyle(e);
-    c.setAttribute("style", props.map((q) => q + ":" + cs.getPropertyValue(q)).join(";"));
-  });
-  cl.querySelectorAll("title,.pt").forEach((e) => e.remove());
-  cl.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  cl.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
-  cl.setAttribute("width", w * sc);
-  cl.setAttribute("height", h * sc);
-  cl.removeAttribute("style");
-  const bg = getComputedStyle(document.body).getPropertyValue("--panel").trim() || "#fff",
-    url = URL.createObjectURL(
-      new Blob([new XMLSerializer().serializeToString(cl)], { type: "image/svg+xml" }),
+  originalElements.forEach((original, index) => {
+    const copy = copiedElements[index];
+    if (!copy) return;
+    const computed = getComputedStyle(original);
+    copy.setAttribute(
+      "style",
+      styleProps.map((prop) => prop + ":" + computed.getPropertyValue(prop)).join(";"),
     );
-  const img = new Image();
-  await new Promise((ok, no) => {
-    img.onload = ok;
-    img.onerror = no;
-    img.src = url;
   });
-  const cv = document.createElement("canvas");
-  cv.width = w * sc;
-  cv.height = h * sc;
-  const g = cv.getContext("2d");
-  g.fillStyle = bg;
-  g.fillRect(0, 0, cv.width, cv.height);
-  g.drawImage(img, 0, 0);
-  URL.revokeObjectURL(url);
-  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  svgCopy.querySelectorAll("title,.pt").forEach((element) => element.remove());
+  svgCopy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  svgCopy.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
+  svgCopy.setAttribute("width", width * scale);
+  svgCopy.setAttribute("height", height * scale);
+  svgCopy.removeAttribute("style");
+  const background = getComputedStyle(document.body).getPropertyValue("--panel").trim() || "#fff",
+    svgUrl = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(svgCopy)], { type: "image/svg+xml" }),
+    );
+  const image = new Image();
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = reject;
+    image.src = svgUrl;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const context = canvas.getContext("2d");
+  context.fillStyle = background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0);
+  URL.revokeObjectURL(svgUrl);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw Error("no image");
   return blob;
 }
-async function exportPng() {
-  halt();
+/** Copy image button: copies the flowchart picture to the clipboard, or shows it in a dialog if the browser will not allow that. */
+async function copyFlowchartImage() {
+  stopRun();
   if (isGcse) gcseStop();
-  const keep = [selectedId, selectedIds, pendingArrow];
+  const savedSelection = [selectedId, selectedIds, pendingArrow];
   selectedId = null;
   selectedIds = new Set();
   pendingArrow = null;
   draw();
   if (!$("#svg").getBBox().width) {
-    [selectedId, selectedIds, pendingArrow] = keep;
+    [selectedId, selectedIds, pendingArrow] = savedSelection;
     draw();
     setStatus("There’s nothing to copy yet.");
     return;
   }
-  const pr = makePng();
+  const pngPromise = makeFlowchartPng();
   let copied = false;
   try {
     if (navigator.clipboard && window.ClipboardItem) {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": pr })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]);
       copied = true;
     }
-  } catch (e) {}
+  } catch (error) {}
   try {
     if (copied) setStatus("Picture copied. Paste it into your document (Ctrl+V).");
-    else imgShow(await pr);
-  } catch (e) {
+    else showImageDialog(await pngPromise);
+  } catch (drawError) {
     setStatus("The picture couldn’t be made.");
   } finally {
-    [selectedId, selectedIds, pendingArrow] = keep;
+    [selectedId, selectedIds, pendingArrow] = savedSelection;
     draw();
   }
 }
-$("#img").onclick = exportPng;
-function imgShow(blob) {
-  const d = $("#imgd"),
-    u = URL.createObjectURL(blob);
-  $("#imgi").src = u;
-  d.showModal();
+$("#img").onclick = copyFlowchartImage;
+/** Shows the flowchart picture in a dialog so it can be copied by right-clicking it. */
+function showImageDialog(blob) {
+  const dialog = $("#imgd"),
+    imageUrl = URL.createObjectURL(blob);
+  $("#imgi").src = imageUrl;
+  dialog.showModal();
   setStatus("Right-click the picture and choose Copy image.");
-  d.onclose = () => URL.revokeObjectURL(u);
+  dialog.onclose = () => URL.revokeObjectURL(imageUrl);
 }
 $("#imgx").onclick = () => $("#imgd").close();

@@ -1,183 +1,193 @@
 /* FlowByte: KS3 mimic panel (drawing, pop out, labels, paint) and the KS3 run engine (step, run, stop). */
 
 /* mimic */
-function mimicDraw() {
-  histSched();
-  const m = flow.mm,
-    L =
-      m.lamps
-        .map((l, i) =>
-          l.ic && LAMP_ICONS[l.ic]
-            ? lampIcon(l, i)
-            : `<circle class="ls" data-o="${l.o}" data-li="${i}" cx="${l.x}" cy="${l.y}" r="${l.r}" fill="${l.c}"${customiseMode && selectedLamp == i ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/>`,
+/** Draws the mimic picture with its lamps, sensors and (if Show labels is on) their name labels. */
+function drawMimic() {
+  scheduleHistory();
+  const model = flow.mm,
+    lampsAndSensors =
+      model.lamps
+        .map((lamp, index) =>
+          lamp.ic && LAMP_ICONS[lamp.ic]
+            ? lampIcon(lamp, index)
+            : `<circle class="ls" data-o="${lamp.o}" data-li="${index}" cx="${lamp.x}" cy="${lamp.y}" r="${lamp.r}" fill="${lamp.c}"${customiseMode && selectedLamp == index ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/>`,
         )
         .join("") +
-      m.inps
-        .map((i, ix) =>
-          i.bg
+      model.inps
+        .map((input, index) =>
+          input.bg
             ? ""
-            : `<circle class="inp" data-i="${i.k}" data-ii="${ix}" cx="${i.x ?? 20 + ix * 30}" cy="${i.y ?? 196}" r="${i.r ?? 7}" stroke="#fff" stroke-width="1.5"/>`,
+            : `<circle class="inp" data-i="${input.k}" data-ii="${index}" cx="${input.x ?? 20 + index * 30}" cy="${input.y ?? 196}" r="${input.r ?? 7}" stroke="#fff" stroke-width="1.5"/>`,
         )
         .join(""),
-    T = showLabels
-      ? m.lamps
+    labels = showLabels
+      ? model.lamps
           .map(
-            (l) =>
-              `<text class="lt" data-o="${l.o}" data-lc="${l.c}" x="${l.x + ((l.sd ? l.sd == "l" : l.x > 130) ? -1 : 1) * (l.r + 3)}" y="${l.y + 3}" text-anchor="${(l.sd ? l.sd == "l" : l.x > 130) ? "end" : "start"}">${escapeHtml(l.lb || l.o)}</text>`,
+            (lamp) =>
+              `<text class="lt" data-o="${lamp.o}" data-lc="${lamp.c}" x="${lamp.x + ((lamp.sd ? lamp.sd == "l" : lamp.x > 130) ? -1 : 1) * (lamp.r + 3)}" y="${lamp.y + 3}" text-anchor="${(lamp.sd ? lamp.sd == "l" : lamp.x > 130) ? "end" : "start"}">${escapeHtml(lamp.lb || lamp.o)}</text>`,
           )
           .join("") +
-        m.inps
-          .map((i, ix) => {
-            const x = i.x ?? 20 + ix * 30,
-              y = i.y ?? 196,
-              r = i.r ?? 7,
-              Ls = i.sd ? i.sd == "l" : x > 130;
-            return `<text class="lt" data-i="${i.k}" x="${x + (Ls ? -1 : 1) * (r + 3)}" y="${y + 3}" text-anchor="${Ls ? "end" : "start"}">${escapeHtml(i.k)}</text>`;
+        model.inps
+          .map((input, index) => {
+            const labelX = input.x ?? 20 + index * 30,
+              labelY = input.y ?? 196,
+              radius = input.r ?? 7,
+              onLeft = input.sd ? input.sd == "l" : labelX > 130;
+            return `<text class="lt" data-i="${input.k}" x="${labelX + (onLeft ? -1 : 1) * (radius + 3)}" y="${labelY + 3}" text-anchor="${onLeft ? "end" : "start"}">${escapeHtml(input.k)}</text>`;
           })
           .join("")
       : "";
   $("#mimic").innerHTML =
-    `<svg viewBox="0 0 260 210" role="img" aria-label="${escapeHtml(m.name)} mimic"${customiseMode ? ' class="cm"' : ""}>${mimicBackground(flow.m)}${m.img ? `<image href="${m.img}" width="260" height="210" preserveAspectRatio="xMidYMid slice"/>` : ""}${L}${T}</svg>`;
+    `<svg viewBox="0 0 260 210" role="img" aria-label="${escapeHtml(model.name)} mimic"${customiseMode ? ' class="cm"' : ""}>${mimicBackground(flow.m)}${model.img ? `<image href="${model.img}" width="260" height="210" preserveAspectRatio="xMidYMid slice"/>` : ""}${lampsAndSensors}${labels}</svg>`;
   $("#mimic")
     .querySelectorAll("text.lt")
-    .forEach((t) => {
-      const b = t.getBBox(),
-        r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      r.setAttribute("class", t.dataset.i ? "lb in" : "lb");
-      if (t.dataset.o) r.setAttribute("data-o", t.dataset.o);
-      if (t.dataset.i) r.setAttribute("data-i", t.dataset.i);
-      r.setAttribute("x", b.x - 3.5);
-      r.setAttribute("y", b.y - 2);
-      r.setAttribute("width", b.width + 7);
-      r.setAttribute("height", b.height + 4);
-      r.setAttribute("rx", t.dataset.i ? (b.height + 4) / 2 : 2);
-      if (t.dataset.lc) r.style.stroke = t.dataset.lc;
-      t.before(r);
+    .forEach((text) => {
+      const box = text.getBBox(),
+        background = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      background.setAttribute("class", text.dataset.i ? "lb in" : "lb");
+      if (text.dataset.o) background.setAttribute("data-o", text.dataset.o);
+      if (text.dataset.i) background.setAttribute("data-i", text.dataset.i);
+      background.setAttribute("x", box.x - 3.5);
+      background.setAttribute("y", box.y - 2);
+      background.setAttribute("width", box.width + 7);
+      background.setAttribute("height", box.height + 4);
+      background.setAttribute("rx", text.dataset.i ? (box.height + 4) / 2 : 2);
+      if (text.dataset.lc) background.style.stroke = text.dataset.lc;
+      text.before(background);
     });
-  paint();
+  paintMimic();
   fitAside();
 }
-function mimicSetup() {
+/** Sets up the mimic panel for the current mimic: picture, input buttons and sliders. */
+function setUpMimic() {
   $("#mm").value = flow.m;
   if ($("#mm").selectedOptions[0]) $("#mm").selectedOptions[0].textContent = flow.mm.name;
   $("#mt").textContent = flow.mm.name;
-  mimicDraw();
-  flow.mm.inps.forEach((i) => {
-    if (i.an && typeof liveInputs[i.k] != "number") liveInputs[i.k] = i.v;
+  drawMimic();
+  flow.mm.inps.forEach((input) => {
+    if (input.an && typeof liveInputs[input.k] != "number") liveInputs[input.k] = input.v;
   });
   $("#ins").innerHTML = flow.mm.inps
-    .filter((i) => !i.auto)
-    .map((i) =>
-      i.an
-        ? `<label class="anl">${escapeHtml(i.l)}<input type="range" data-an="${escapeHtml(i.k)}" min="${i.min}" max="${i.max}" step="${i.max - i.min > 20 ? 1 : 0.1}" value="${liveInputs[i.k]}" aria-label="${escapeHtml(i.l)}"><b data-rv="${escapeHtml(i.k)}"></b></label>`
-        : `<button data-in="${escapeHtml(i.k)}">${escapeHtml(i.l)}</button>`,
+    .filter((input) => !input.auto)
+    .map((input) =>
+      input.an
+        ? `<label class="anl">${escapeHtml(input.l)}<input type="range" data-an="${escapeHtml(input.k)}" min="${input.min}" max="${input.max}" step="${input.max - input.min > 20 ? 1 : 0.1}" value="${liveInputs[input.k]}" aria-label="${escapeHtml(input.l)}"><b data-rv="${escapeHtml(input.k)}"></b></label>`
+        : `<button data-in="${escapeHtml(input.k)}">${escapeHtml(input.l)}</button>`,
     )
     .join("");
   document.querySelectorAll("#ins [data-an]").forEach(
-    (r) =>
-      (r.oninput = () => {
-        liveInputs[r.dataset.an] = +r.value;
-        paint();
+    (slider) =>
+      (slider.oninput = () => {
+        liveInputs[slider.dataset.an] = +slider.value;
+        paintMimic();
       }),
   );
   {
-    const dd = MIMICS[flow.m];
-    if (dd && dd.init) dd.init();
+    const mimic = MIMICS[flow.m];
+    if (mimic && mimic.init) mimic.init();
   }
   document.querySelectorAll("[data-in]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        const k = b.dataset.in;
-        liveInputs[k] = currentMimic().mom.includes(k) ? true : !liveInputs[k];
-        paint();
+    (button) =>
+      (button.onclick = () => {
+        const name = button.dataset.in;
+        liveInputs[name] = currentMimic().mom.includes(name) ? true : !liveInputs[name];
+        paintMimic();
       }),
   );
-  paint();
+  paintMimic();
   renderChallenges();
 }
-function horn() {}
-$("#lbl").onchange = (e) => {
-  showLabels = e.target.checked;
+/** Kept empty on purpose: the app never makes sound, the foghorn is shown visually. */
+function soundHorn() {}
+$("#lbl").onchange = (event) => {
+  showLabels = event.target.checked;
   $("#lgd").classList.toggle("on", showLabels);
-  mimicDraw();
+  drawMimic();
 };
 let mimicFloating = false,
   floatDrag = null,
   resizeRight = null,
   gripDragging = false;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function popToggle() {
-  const b = $("#mbox");
+/** Keeps a value between min and max. */
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+/** Pops the mimic out into a floating window, or docks it back in the side panel. */
+function toggleMimicPopOut() {
+  const panel = $("#mbox");
   if (!mimicFloating) {
-    const r = b.getBoundingClientRect();
-    b.style.left = clamp(r.left, 8, innerWidth - 260) + "px";
-    b.style.top = clamp(r.top, 8, innerHeight - 120) + "px";
-    b.style.setProperty("--fw", clamp(r.width, 240, innerWidth - 16) + "px");
+    const rect = panel.getBoundingClientRect();
+    panel.style.left = clamp(rect.left, 8, innerWidth - 260) + "px";
+    panel.style.top = clamp(rect.top, 8, innerHeight - 120) + "px";
+    panel.style.setProperty("--fw", clamp(rect.width, 240, innerWidth - 16) + "px");
   } else {
-    b.style.left = b.style.top = "";
-    b.style.removeProperty("--fw");
+    panel.style.left = panel.style.top = "";
+    panel.style.removeProperty("--fw");
   }
   mimicFloating = !mimicFloating;
-  b.classList.toggle("float", mimicFloating);
+  panel.classList.toggle("float", mimicFloating);
   $("#rz").hidden = !mimicFloating;
   $("#rzl").hidden = !mimicFloating;
   $("#pop").textContent = mimicFloating ? "Dock" : "Pop out";
-  mimicDraw();
+  drawMimic();
   layoutAside();
 }
-$("#pop").onclick = popToggle;
-$("#mbox").addEventListener("pointerdown", (ev) => {
+$("#pop").onclick = toggleMimicPopOut;
+$("#mbox").addEventListener("pointerdown", (event) => {
   if (!mimicFloating) return;
-  const b = $("#mbox");
-  if (ev.target.closest("#rz")) {
-    resizeRight = { x: ev.clientX, w: b.offsetWidth };
-    ev.preventDefault();
-  } else if (ev.target.closest("#rzl")) {
-    resizeLeft = { x: ev.clientX, w: b.offsetWidth, l: b.offsetLeft };
-    ev.preventDefault();
-  } else if (ev.target.closest(".mh") && !ev.target.closest("button")) {
-    const r = b.getBoundingClientRect();
-    floatDrag = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
-    ev.preventDefault();
+  const panel = $("#mbox");
+  if (event.target.closest("#rz")) {
+    resizeRight = { x: event.clientX, w: panel.offsetWidth };
+    event.preventDefault();
+  } else if (event.target.closest("#rzl")) {
+    resizeLeft = { x: event.clientX, w: panel.offsetWidth, l: panel.offsetLeft };
+    event.preventDefault();
+  } else if (event.target.closest(".mh") && !event.target.closest("button")) {
+    const rect = panel.getBoundingClientRect();
+    floatDrag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+    event.preventDefault();
   }
 });
-$("#gut").addEventListener("pointerdown", (ev) => {
+$("#gut").addEventListener("pointerdown", (event) => {
   gripDragging = true;
-  ev.preventDefault();
+  event.preventDefault();
 });
-$("#gut").addEventListener("keydown", (ev) => {
-  if (ev.key == "ArrowLeft" || ev.key == "ArrowRight") {
+$("#gut").addEventListener("keydown", (event) => {
+  if (event.key == "ArrowLeft" || event.key == "ArrowRight") {
     $("main").style.setProperty(
       "--aw",
       clamp(
-        $("aside").offsetWidth + (ev.key == "ArrowLeft" ? 20 : -20),
+        $("aside").offsetWidth + (event.key == "ArrowLeft" ? 20 : -20),
         240,
         Math.min(760, innerWidth * 0.7),
       ) + "px",
     );
-    ev.preventDefault();
+    event.preventDefault();
   }
 });
-addEventListener("pointermove", (ev) => {
-  const b = $("#mbox");
+addEventListener("pointermove", (event) => {
+  const panel = $("#mbox");
   if (floatDrag) {
-    b.style.left = clamp(ev.clientX - floatDrag.dx, 0, innerWidth - 80) + "px";
-    b.style.top = clamp(ev.clientY - floatDrag.dy, 0, innerHeight - 40) + "px";
+    panel.style.left = clamp(event.clientX - floatDrag.dx, 0, innerWidth - 80) + "px";
+    panel.style.top = clamp(event.clientY - floatDrag.dy, 0, innerHeight - 40) + "px";
   }
   if (resizeRight)
-    b.style.setProperty(
+    panel.style.setProperty(
       "--fw",
-      clamp(resizeRight.w + ev.clientX - resizeRight.x, 240, innerWidth - b.offsetLeft - 4) + "px",
+      clamp(resizeRight.w + event.clientX - resizeRight.x, 240, innerWidth - panel.offsetLeft - 4) +
+        "px",
     );
   if (resizeLeft) {
-    const w = clamp(resizeLeft.w - (ev.clientX - resizeLeft.x), 240, resizeLeft.l + resizeLeft.w);
-    b.style.setProperty("--fw", w + "px");
-    b.style.left = resizeLeft.l + resizeLeft.w - w + "px";
+    const width = clamp(
+      resizeLeft.w - (event.clientX - resizeLeft.x),
+      240,
+      resizeLeft.l + resizeLeft.w,
+    );
+    panel.style.setProperty("--fw", width + "px");
+    panel.style.left = resizeLeft.l + resizeLeft.w - width + "px";
   }
   if (gripDragging)
     $("main").style.setProperty(
       "--aw",
-      clamp(innerWidth - 12 - ev.clientX - 5, 240, Math.min(760, innerWidth * 0.7)) + "px",
+      clamp(innerWidth - 12 - event.clientX - 5, 240, Math.min(760, innerWidth * 0.7)) + "px",
     );
 });
 let resizeLeft = null;
@@ -185,232 +195,261 @@ addEventListener("pointerup", () => {
   floatDrag = resizeRight = resizeLeft = null;
   gripDragging = false;
 });
-$("#mimic").addEventListener("pointerdown", (ev) => {
-  const q = ev.target.closest("circle[data-i]");
-  if (q && !flow.mm.inps.some((i) => i.k == q.dataset.i && (i.an || i.auto))) {
-    const k = q.dataset.i;
-    liveInputs[k] = currentMimic().mom.includes(k) ? true : !liveInputs[k];
-    paint();
+$("#mimic").addEventListener("pointerdown", (event) => {
+  const sensor = event.target.closest("circle[data-i]");
+  if (
+    sensor &&
+    !flow.mm.inps.some((input) => input.k == sensor.dataset.i && (input.an || input.auto))
+  ) {
+    const name = sensor.dataset.i;
+    liveInputs[name] = currentMimic().mom.includes(name) ? true : !liveInputs[name];
+    paintMimic();
   }
 });
 let lampSnapshot = null,
   sensorDrag = null,
   dragInputIndex = null;
-const safeColour = (c, d) => (/^#[0-9a-fA-F]{3,8}$/.test(c || "") ? c : d),
-  safeNumber = (v, d) => (v !== "" && v != null && isFinite(+v) ? +v : d),
-  safeName = (v) =>
-    String(v || "")
+/** Returns the colour if it is a valid hex colour, otherwise the fallback. */
+const safeColour = (colour, fallback) =>
+    /^#[0-9a-fA-F]{3,8}$/.test(colour || "") ? colour : fallback,
+  /** Returns the value as a number, or the fallback if it is not a number. */
+  safeNumber = (value, fallback) =>
+    value !== "" && value != null && isFinite(+value) ? +value : fallback,
+  /** Keeps only letters, digits and underscores, up to 24 characters. */
+  safeName = (value) =>
+    String(value || "")
       .replace(/\W/g, "")
       .slice(0, 24);
-function cleanMM(mm, base) {
-  const f = mimicModel(base);
-  if (!mm || typeof mm != "object") return f;
+/** Checks a mimic model from a save link and fills any gaps from the built-in mimic. */
+function cleanMimicModel(saved, mimicKey) {
+  const fresh = mimicModel(mimicKey);
+  if (!saved || typeof saved != "object") return fresh;
   return {
-    ver: safeNumber(mm.ver, 0),
-    name: String(mm.name || f.name).slice(0, 60),
-    lamps: (Array.isArray(mm.lamps) ? mm.lamps : f.lamps)
-      .filter((l) => l && safeName(l.o))
+    ver: safeNumber(saved.ver, 0),
+    name: String(saved.name || fresh.name).slice(0, 60),
+    lamps: (Array.isArray(saved.lamps) ? saved.lamps : fresh.lamps)
+      .filter((lamp) => lamp && safeName(lamp.o))
       .slice(0, 60)
-      .map((l) => ({
-        o: safeName(l.o),
-        x: safeNumber(l.x, 130),
-        y: safeNumber(l.y, 100),
-        r: clamp(safeNumber(l.r, 9), 2, 30),
-        c: safeColour(l.c, "#30c46b"),
-        lb: String(l.lb || "").slice(0, 40),
-        ic: LAMP_ICONS[l.ic] ? l.ic : "",
-        sd: l.sd == "l" || l.sd == "r" ? l.sd : "",
+      .map((lamp) => ({
+        o: safeName(lamp.o),
+        x: safeNumber(lamp.x, 130),
+        y: safeNumber(lamp.y, 100),
+        r: clamp(safeNumber(lamp.r, 9), 2, 30),
+        c: safeColour(lamp.c, "#30c46b"),
+        lb: String(lamp.lb || "").slice(0, 40),
+        ic: LAMP_ICONS[lamp.ic] ? lamp.ic : "",
+        sd: lamp.sd == "l" || lamp.sd == "r" ? lamp.sd : "",
       })),
-    inps: (Array.isArray(mm.inps) ? mm.inps : f.inps)
-      .filter((i) => i && safeName(i.k))
+    inps: (Array.isArray(saved.inps) ? saved.inps : fresh.inps)
+      .filter((input) => input && safeName(input.k))
       .slice(0, 30)
-      .map((i) => ({
-        k: safeName(i.k),
-        l: String(i.l || i.k).slice(0, 40),
-        mom: !!i.mom,
-        ...(i.x != null
-          ? { x: safeNumber(i.x, 20), y: safeNumber(i.y, 196), r: clamp(safeNumber(i.r, 7), 2, 30) }
+      .map((input) => ({
+        k: safeName(input.k),
+        l: String(input.l || input.k).slice(0, 40),
+        mom: !!input.mom,
+        ...(input.x != null
+          ? {
+              x: safeNumber(input.x, 20),
+              y: safeNumber(input.y, 196),
+              r: clamp(safeNumber(input.r, 7), 2, 30),
+            }
           : {}),
-        ...(i.bg ? { bg: 1 } : {}),
-        ...(i.sd == "l" || i.sd == "r" ? { sd: i.sd } : {}),
-        ...(i.auto ? { auto: 1 } : {}),
-        ...(i.an
+        ...(input.bg ? { bg: 1 } : {}),
+        ...(input.sd == "l" || input.sd == "r" ? { sd: input.sd } : {}),
+        ...(input.auto ? { auto: 1 } : {}),
+        ...(input.an
           ? (() => {
-              const mn = safeNumber(i.min, 0),
-                mx = Math.max(mn + 1, safeNumber(i.max, 100));
+              const min = safeNumber(input.min, 0),
+                max = Math.max(min + 1, safeNumber(input.max, 100));
               return {
                 an: 1,
-                min: mn,
-                max: mx,
-                v: clamp(safeNumber(i.v, mn), mn, mx),
-                u: String(i.u || "").slice(0, 6),
+                min: min,
+                max: max,
+                v: clamp(safeNumber(input.v, min), min, max),
+                u: String(input.u || "").slice(0, 6),
               };
             })()
           : {}),
       })),
     latch: Object.fromEntries(
-      Object.entries(mm.latch && typeof mm.latch == "object" ? mm.latch : {})
-        .map(([a, b]) => [safeName(a), safeName(b)])
-        .filter(([a, b]) => a && b),
+      Object.entries(saved.latch && typeof saved.latch == "object" ? saved.latch : {})
+        .map(([output, input]) => [safeName(output), safeName(input)])
+        .filter(([output, input]) => output && input),
     ),
     sh: [],
     img:
-      typeof mm.img == "string" &&
-      /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(mm.img)
-        ? mm.img
+      typeof saved.img == "string" &&
+      /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(saved.img)
+        ? saved.img
         : "",
   };
 }
 const DONE_PROMISE = Promise.resolve(null);
-function paint() {
-  horn();
-  const AN = new Set(flow.mm.inps.filter((i) => i.an).map((i) => i.k));
+/** Updates the mimic picture to match the current outputs and inputs (lamps on/off, sliders, readouts). */
+function paintMimic() {
+  soundHorn();
+  const analogNames = new Set(flow.mm.inps.filter((input) => input.an).map((input) => input.k));
   document
     .querySelectorAll("#mimic [data-o]")
-    .forEach((e) => e.classList.toggle("on", !!liveOutputs[e.dataset.o]));
-  document.querySelectorAll("#mimic [data-i],#ins [data-in]").forEach((e) => {
-    const k = e.dataset.i || e.dataset.in;
-    e.classList.toggle("on", !AN.has(k) && !!liveInputs[k]);
+    .forEach((element) => element.classList.toggle("on", !!liveOutputs[element.dataset.o]));
+  document.querySelectorAll("#mimic [data-i],#ins [data-in]").forEach((element) => {
+    const name = element.dataset.i || element.dataset.in;
+    element.classList.toggle("on", !analogNames.has(name) && !!liveInputs[name]);
   });
   document
     .querySelectorAll(
       "#mimic [data-lv],#mimic [data-op],#mimic [data-rd],#ins [data-an],#ins [data-rv]",
     )
-    .forEach((e) => {
-      const k = e.dataset.lv || e.dataset.op || e.dataset.rd || e.dataset.an || e.dataset.rv,
-        i = flow.mm.inps.find((q) => q.k == k);
-      if (!i || !i.an) return;
-      const v = +(liveInputs[k] ?? i.v),
-        f = Math.max(0, Math.min(1, (v - i.min) / (i.max - i.min || 1)));
-      if (e.dataset.lv) {
-        const b = +e.dataset.b,
-          t = +e.dataset.t;
-        e.setAttribute("y", b - (b - t) * f);
-        e.setAttribute("height", (b - t) * f);
-      } else if (e.dataset.op) e.setAttribute("opacity", f);
-      else if (e.dataset.an) {
-        if (document.activeElement !== e) e.value = v;
-      } else e.textContent = Math.round(v) + (i.u || "");
+    .forEach((element) => {
+      const name =
+          element.dataset.lv ||
+          element.dataset.op ||
+          element.dataset.rd ||
+          element.dataset.an ||
+          element.dataset.rv,
+        input = flow.mm.inps.find((candidate) => candidate.k == name);
+      if (!input || !input.an) return;
+      const value = +(liveInputs[name] ?? input.v),
+        fraction = Math.max(0, Math.min(1, (value - input.min) / (input.max - input.min || 1)));
+      if (element.dataset.lv) {
+        const bottom = +element.dataset.b,
+          top = +element.dataset.t;
+        element.setAttribute("y", bottom - (bottom - top) * fraction);
+        element.setAttribute("height", (bottom - top) * fraction);
+      } else if (element.dataset.op) element.setAttribute("opacity", fraction);
+      else if (element.dataset.an) {
+        if (document.activeElement !== element) element.value = value;
+      } else element.textContent = Math.round(value) + (input.u || "");
     });
-  document.querySelectorAll("#mimic [data-ex]").forEach((e) => {
-    let v = 0;
+  document.querySelectorAll("#mimic [data-ex]").forEach((element) => {
+    let visible = 0;
     try {
-      v = evalExpr(e.dataset.ex);
-    } catch (x) {}
-    e.classList.toggle("on", !!v);
+      visible = evalExpr(element.dataset.ex);
+    } catch (ignored) {}
+    element.classList.toggle("on", !!visible);
   });
-  const dp = MIMICS[flow.m] && MIMICS[flow.m].paint;
-  if (dp)
+  const drawExtra = MIMICS[flow.m] && MIMICS[flow.m].paint;
+  if (drawExtra)
     try {
-      dp();
-    } catch (x) {}
+      drawExtra();
+    } catch (paintError) {}
 }
-function setOut(k, v) {
-  liveOutputs[k] = v;
-  const l = currentMimic().latch[k];
-  if (v && l) liveInputs[l] = false;
-  paint();
+/** Switches an output on or off. Outputs that release a latched input (like the crossing button) reset it. */
+function setOutput(name, on) {
+  liveOutputs[name] = on;
+  const latchedInput = currentMimic().latch[name];
+  if (on && latchedInput) liveInputs[latchedInput] = false;
+  paintMimic();
 }
 /* engine */
-const spd = () => +$("#spd").value;
-function halt(m) {
+/** The run speed chosen on the Speed slider. */
+const speed = () => +$("#spd").value;
+/** Stops the KS3 flowchart that is running, with an optional message. */
+function stopRun(message) {
   clearTimeout(ks3Run && ks3Run.timer);
   ks3Run = null;
-  setStatus(m || "");
+  setStatus(message || "");
   draw();
 }
-function stepOnce(force) {
-  const C = chartOf(ks3Run.ch),
-    n = C.n.find((x) => x.id == ks3Run.cur);
-  if (!n) return halt("A block is missing.");
-  if (n.t == "wait") {
+/** Runs the current block of the KS3 flowchart and moves to the next one. force = true skips the rest of a wait. */
+function runOneBlock(force) {
+  const chart = chartOf(ks3Run.ch),
+    block = chart.n.find((candidate) => candidate.id == ks3Run.cur);
+  if (!block) return stopRun("A block is missing.");
+  if (block.t == "wait") {
     if (!ks3Run.until) {
       try {
-        doCalc(n);
-      } catch (er) {
-        return halt(er.message);
+        doCalc(block);
+      } catch (error) {
+        return stopRun(error.message);
       }
-      ks3Run.until = Date.now() + (n.s * 1000) / spd();
+      ks3Run.until = Date.now() + (block.s * 1000) / speed();
     }
     if (!force && Date.now() < ks3Run.until) return;
     ks3Run.until = 0;
-  } else if (n.t == "out") n.o.forEach((x) => setOut(x.a, x.v));
-  else if (n.t == "end") {
-    if (!ks3Run.stack.length) return halt("Finished.");
-    const fr = ks3Run.stack.pop();
-    ks3Run.ch = fr.ch;
-    const r = chartOf(fr.ch).e.find((e) => e.f == fr.ret && e.p == "next");
-    if (!r) return halt("Stopped: no arrow leaves the subprogram block.");
-    ks3Run.cur = r.t;
+  } else if (block.t == "out") block.o.forEach((output) => setOutput(output.a, output.v));
+  else if (block.t == "end") {
+    if (!ks3Run.stack.length) return stopRun("Finished.");
+    const frame = ks3Run.stack.pop();
+    ks3Run.ch = frame.ch;
+    const returnArrow = chartOf(frame.ch).e.find((edge) => edge.f == frame.ret && edge.p == "next");
+    if (!returnArrow) return stopRun("Stopped: no arrow leaves the subprogram block.");
+    ks3Run.cur = returnArrow.t;
     showCurrentChart();
     draw();
     return;
-  } else if (n.t == "sub") {
-    const c = chartOf(n.c),
-      s0 = c && c.st;
-    if (!s0) return halt("Subprogram “" + n.c + "” needs a Start block.");
-    if (ks3Run.stack.length > 20) return halt("Too many subprograms inside each other.");
-    ks3Run.stack.push({ ch: ks3Run.ch, ret: n.id });
-    ks3Run.ch = n.c;
-    ks3Run.cur = s0.id;
+  } else if (block.t == "sub") {
+    const subChart = chartOf(block.c),
+      subStart = subChart && subChart.st;
+    if (!subStart) return stopRun("Subprogram “" + block.c + "” needs a Start block.");
+    if (ks3Run.stack.length > 20) return stopRun("Too many subprograms inside each other.");
+    ks3Run.stack.push({ ch: ks3Run.ch, ret: block.id });
+    ks3Run.ch = block.c;
+    ks3Run.cur = subStart.id;
     showCurrentChart();
     draw();
     return;
   }
-  let tv = 0;
-  if (n.t == "dec") {
+  let decision = 0;
+  if (block.t == "dec") {
     try {
-      tv =
-        n.m == "c"
-          ? evalExpr(n.q || "0")
-          : n.m == "k"
-            ? evalExpr(compareExpr(n))
-            : (liveInputs[n.i] ? 1 : 0) ^ (n.off ? 1 : 0);
-    } catch (er) {
-      return halt(er.message);
+      decision =
+        block.m == "c"
+          ? evalExpr(block.q || "0")
+          : block.m == "k"
+            ? evalExpr(compareExpr(block))
+            : (liveInputs[block.i] ? 1 : 0) ^ (block.off ? 1 : 0);
+    } catch (decisionError) {
+      return stopRun(decisionError.message);
     }
   }
-  const p = n.t == "dec" ? (tv ? "yes" : "no") : "next",
-    e = C.e.find((e) => e.f == n.id && e.p == p);
-  if (!e)
-    return halt(
-      "Stopped: no arrow leaves “" + label(n) + "”" + (n.t == "dec" ? " (" + p + ")" : "") + ".",
+  const port = block.t == "dec" ? (decision ? "yes" : "no") : "next",
+    nextArrow = chart.e.find((edge) => edge.f == block.id && edge.p == port);
+  if (!nextArrow)
+    return stopRun(
+      "Stopped: no arrow leaves “" +
+        label(block) +
+        "”" +
+        (block.t == "dec" ? " (" + port + ")" : "") +
+        ".",
     );
-  ks3Run.cur = e.t;
+  ks3Run.cur = nextArrow.t;
   draw();
 }
-function start() {
-  const s = flow.n.find((n) => n.t == "start" && !n.nm);
-  if (!s) return setStatus("Add a Start block first.");
-  halt();
+/** Starts running the KS3 flowchart from its Start block. */
+function startRun() {
+  const startBlock = flow.n.find((block) => block.t == "start" && !block.nm);
+  if (!startBlock) return setStatus("Add a Start block first.");
+  stopRun();
   liveOutputs = {};
-  paint();
+  paintMimic();
   varValues = {};
-  flow.vars.forEach((v) => (varValues[v.k] = v.v));
-  ks3Run = { cur: s.id, ch: "Main", stack: [], until: 0 };
-  varLive();
+  flow.vars.forEach((variable) => (varValues[variable.k] = variable.v));
+  ks3Run = { cur: startBlock.id, ch: "Main", stack: [], until: 0 };
+  showVariableValues();
   setStatus("Running…");
   draw();
 }
-function loop() {
+/** Called repeatedly while a KS3 flowchart runs: moves the mimic simulation on and runs the next block. */
+function runLoop() {
   if (!ks3Run) return;
-  stepOnce();
-  if (ks3Run) ks3Run.timer = setTimeout(loop, 260 / spd());
+  runOneBlock();
+  if (ks3Run) ks3Run.timer = setTimeout(runLoop, 260 / speed());
 }
 $("#run").onclick = () => {
-  start();
-  if (ks3Run) loop();
+  startRun();
+  if (ks3Run) runLoop();
 };
 $("#step").onclick = () => {
   if (!ks3Run) {
-    start();
+    startRun();
     return;
   }
   clearTimeout(ks3Run.timer);
-  stepOnce(true);
+  runOneBlock(true);
 };
 $("#stop").onclick = () => {
-  halt("Stopped.");
+  stopRun("Stopped.");
   liveOutputs = {};
-  paint();
+  paintMimic();
 };

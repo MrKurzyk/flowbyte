@@ -1,187 +1,229 @@
 /* FlowByte: GCSE: several charts on one canvas, code to flowchart and flowchart to code. */
 
 /* ---- charts on one canvas ---- */
+/** The start of every chart on the canvas (the main program and each subprogram), with its name. */
 function chartList() {
-  const r = [];
-  flow.n.forEach((n) => {
-    if (n.t == "start") r.push({ name: n.nm || "Main", st: n });
-    else if (n.t == "gT" && !n.e) r.push({ name: startName(n.tx) || "Main", st: n });
+  const charts = [];
+  flow.n.forEach((block) => {
+    if (block.t == "start") charts.push({ name: block.nm || "Main", st: block });
+    else if (block.t == "gT" && !block.e)
+      charts.push({ name: startName(block.tx) || "Main", st: block });
   });
-  return r;
+  return charts;
 }
-function connectedBlocks(id) {
-  const seen = new Set([id]),
-    q = [id];
-  while (q.length) {
-    const x = q.shift();
-    flow.e.forEach((e) => {
-      if (e.f == x && !seen.has(e.t) && nodeById(e.t)) {
-        seen.add(e.t);
-        q.push(e.t);
+/** Every block that can be reached by following arrows from the given block. */
+function connectedBlocks(startId) {
+  const seen = new Set([startId]),
+    queue = [startId];
+  while (queue.length) {
+    const current = queue.shift();
+    flow.e.forEach((edge) => {
+      if (edge.f == current && !seen.has(edge.t) && nodeById(edge.t)) {
+        seen.add(edge.t);
+        queue.push(edge.t);
       }
     });
   }
-  return flow.n.filter((n) => seen.has(n.id));
+  return flow.n.filter((block) => seen.has(block.id));
 }
+/** Kept so older code still works: there are no chart tabs any more. */
 function tabs() {}
-function mergeCharts(T) {
-  const cs = T.cs || {};
-  if (!Object.keys(cs).length && (T.act || "Main") == "Main") return;
-  const all = { ...cs, [T.act || "Main"]: { n: T.n || [], e: T.e || [] } },
-    main = all.Main || { n: [], e: [] };
-  let n = [...main.n],
-    e = [...main.e];
-  for (const k of Object.keys(all)) {
-    if (k == "Main") continue;
-    const c = all[k];
-    if (!c || !Array.isArray(c.n)) continue;
-    const ox = n.length ? Math.max(...n.map((q) => q.x)) + blockWidth + 120 : 30,
-      mnx = c.n.length ? Math.min(...c.n.map((q) => q.x)) : 0,
-      dx = Math.round((ox - mnx) / 10) * 10,
-      id = (x) => k + "~" + x;
-    c.n.forEach((q) => {
-      const m = { ...q, id: id(q.id), x: q.x + dx };
-      if (m.t == "start") m.nm = k;
-      if (m.t == "gT" && !m.e && !startName(m.tx)) m.tx = k + "()";
-      n.push(m);
+/** Older save links kept each subprogram in a separate chart; this puts them all on one canvas, side by side. */
+function mergeCharts(saved) {
+  const savedCharts = saved.cs || {};
+  if (!Object.keys(savedCharts).length && (saved.act || "Main") == "Main") return;
+  const everyChart = {
+      ...savedCharts,
+      [saved.act || "Main"]: { n: saved.n || [], e: saved.e || [] },
+    },
+    main = everyChart.Main || { n: [], e: [] };
+  let blocks = [...main.n],
+    edges = [...main.e];
+  for (const chartName of Object.keys(everyChart)) {
+    if (chartName == "Main") continue;
+    const chart = everyChart[chartName];
+    if (!chart || !Array.isArray(chart.n)) continue;
+    const offsetX = blocks.length
+        ? Math.max(...blocks.map((block) => block.x)) + blockWidth + 120
+        : 30,
+      minX = chart.n.length ? Math.min(...chart.n.map((block) => block.x)) : 0,
+      shiftX = Math.round((offsetX - minX) / 10) * 10,
+      prefixId = (oldId) => chartName + "~" + oldId;
+    chart.n.forEach((block) => {
+      const moved = { ...block, id: prefixId(block.id), x: block.x + shiftX };
+      if (moved.t == "start") moved.nm = chartName;
+      if (moved.t == "gT" && !moved.e && !startName(moved.tx)) moved.tx = chartName + "()";
+      blocks.push(moved);
     });
-    (c.e || []).forEach((x) => e.push({ ...x, f: id(x.f), t: id(x.t) }));
+    (chart.e || []).forEach((edge) =>
+      edges.push({ ...edge, f: prefixId(edge.f), t: prefixId(edge.t) }),
+    );
   }
-  T.n = n;
-  T.e = e;
-  T.cs = {};
-  T.act = "Main";
+  saved.n = blocks;
+  saved.e = edges;
+  saved.cs = {};
+  saved.act = "Main";
 }
+/** Puts a set of charts on the canvas, side by side, with the main program first. */
 function placeCharts(charts) {
-  const n = [],
-    e = [];
-  const order = ["Main", ...Object.keys(charts).filter((k) => k != "Main")];
-  for (const k of order) {
-    const c = charts[k];
-    if (!c) continue;
-    const ox = n.length ? Math.max(...n.map((q) => q.x)) + blockWidth + 140 : 70,
-      mnx = c.n.length ? Math.min(...c.n.map((q) => q.x)) : 30,
-      dx = Math.round((ox - mnx) / 10) * 10;
-    c.n.forEach((q) => n.push({ ...q, x: q.x + dx }));
-    e.push(...c.e);
+  const blocks = [],
+    edges = [];
+  const order = ["Main", ...Object.keys(charts).filter((chartName) => chartName != "Main")];
+  for (const name of order) {
+    const chart = charts[name];
+    if (!chart) continue;
+    const offsetX = blocks.length
+        ? Math.max(...blocks.map((block) => block.x)) + blockWidth + 140
+        : 70,
+      minX = chart.n.length ? Math.min(...chart.n.map((block) => block.x)) : 30,
+      shiftX = Math.round((offsetX - minX) / 10) * 10;
+    chart.n.forEach((block) => blocks.push({ ...block, x: block.x + shiftX }));
+    edges.push(...chart.e);
   }
-  flow.n = n;
-  flow.e = e;
+  flow.n = blocks;
+  flow.e = edges;
   flow.cs = {};
   flow.act = "Main";
 }
-function framesSvg() {
-  const ch = chartList();
-  if (ch.length < 2) return "";
-  let h = "";
+/** Draws a labelled frame round each chart when there is more than one. */
+function chartFramesSvg() {
+  const charts = chartList();
+  if (charts.length < 2) return "";
+  let svg = "";
   const used = new Set();
-  ch.forEach((c) => {
-    const ns = connectedBlocks(c.st.id).filter((n) => !used.has(n.id));
-    ns.forEach((n) => used.add(n.id));
-    if (!ns.length) return;
-    const x0 = Math.min(...ns.map((n) => n.x)) - 16,
-      y0 = Math.max(2, Math.min(...ns.map((n) => n.y)) - 30),
-      x1 = Math.max(...ns.map((n) => n.x + blockWidth)) + 16,
-      y1 = Math.max(...ns.map((n) => n.y + blockHeight(n))) + 18;
+  charts.forEach((chart) => {
+    const blocks = connectedBlocks(chart.st.id).filter((block) => !used.has(block.id));
+    blocks.forEach((block) => used.add(block.id));
+    if (!blocks.length) return;
+    const left = Math.min(...blocks.map((block) => block.x)) - 16,
+      top = Math.max(2, Math.min(...blocks.map((block) => block.y)) - 30),
+      right = Math.max(...blocks.map((block) => block.x + blockWidth)) + 16,
+      bottom = Math.max(...blocks.map((block) => block.y + blockHeight(block))) + 18;
     const title =
-      c.name == "Main"
+      chart.name == "Main"
         ? "Main program"
-        : (isGcse ? "Subroutine: " : "Subprogram: ") + (isGcse ? c.st.tx || c.name : c.name);
-    h += `<g class="frm"><rect class="frb" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="12"/><text class="frt" data-fr="${escapeHtml(c.st.id)}" x="${x0 + 10}" y="${y0 + 16}"><title>Drag to move this whole flowchart</title>${escapeHtml(title)}</text></g>`;
+        : (isGcse ? "Subroutine: " : "Subprogram: ") +
+          (isGcse ? chart.st.tx || chart.name : chart.name);
+    svg += `<g class="frm"><rect class="frb" x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" rx="12"/><text class="frt" data-fr="${escapeHtml(chart.st.id)}" x="${left + 10}" y="${top + 16}"><title>Drag to move this whole flowchart</title>${escapeHtml(title)}</text></g>`;
   });
-  return h;
+  return svg;
 }
-function newSub() {
-  const names = new Set(chartList().map((c) => c.name));
-  let k = 1;
-  while (names.has("Sub" + k)) k++;
-  const nm = "Sub" + k;
-  const ox = flow.n.length
-      ? Math.round((Math.max(...flow.n.map((q) => q.x)) + blockWidth + 120) / 10) * 10
+/** Adds a new subprogram (KS3) or subroutine (GCSE) to the right of the existing charts. */
+function addSubprogram() {
+  const names = new Set(chartList().map((chart) => chart.name));
+  let number = 1;
+  while (names.has("Sub" + number)) number++;
+  const subName = "Sub" + number;
+  const offsetX = flow.n.length
+      ? Math.round((Math.max(...flow.n.map((block) => block.x)) + blockWidth + 120) / 10) * 10
       : 30,
-    y0 = 40,
-    a = "n" + Date.now().toString(36),
-    b = a + "e";
+    top = 40,
+    startId = "n" + Date.now().toString(36),
+    endId = startId + "e";
   if (isGcse)
     flow.n.push(
-      { id: a, t: "gT", tx: nm + "()", x: ox, y: y0 },
-      { id: b, t: "gT", e: 1, tx: "End", x: ox, y: y0 + rowSpacing },
+      { id: startId, t: "gT", tx: subName + "()", x: offsetX, y: top },
+      { id: endId, t: "gT", e: 1, tx: "End", x: offsetX, y: top + rowSpacing },
     );
   else
     flow.n.push(
-      { id: a, t: "start", nm, x: ox, y: y0 },
-      { id: b, t: "end", x: ox, y: y0 + rowSpacing },
+      { id: startId, t: "start", nm: subName, x: offsetX, y: top },
+      { id: endId, t: "end", x: offsetX, y: top + rowSpacing },
     );
-  flow.e.push({ f: a, p: "next", t: b });
-  selectedId = a;
-  selectedIds = new Set([a]);
+  flow.e.push({ f: startId, p: "next", t: endId });
+  selectedId = startId;
+  selectedIds = new Set([startId]);
   draw();
   showInspector();
-  const cv = $("#cv");
-  cv.scrollLeft = Math.max(0, ox - 60);
+  const canvas = $("#cv");
+  canvas.scrollLeft = Math.max(0, offsetX - 60);
   setStatus(
     isGcse
-      ? `New subroutine added on the right. Change "${nm}()" to its name and parameters.`
+      ? `New subroutine added on the right. Change "${subName}()" to its name and parameters.`
       : `New subprogram added on the right. Rename it in the bar above.`,
   );
 }
 
 /* ---- code -> flowchart ---- */
-function codeToCharts(P, src) {
-  const defs = new Set(P.body.filter((s) => s.k == "def").map((s) => s.name)),
+/** Turns parsed Python into flowcharts: one chart for the main program and one for each function. Also returns notes to show the user. */
+function codeToCharts(parsed, src) {
+  const defs = new Set(parsed.body.filter((stmt) => stmt.k == "def").map((stmt) => stmt.name)),
     charts = {},
     notes = new Set(),
-    SX = (x) => (x.tx !== undefined ? x.tx : src.slice(x.s, x.e).trim());
-  const isCall = (e, ns) => e && e.k == "call" && e.f.k == "name" && ns.includes(e.f.id);
-  const isIn = (e) =>
-    isCall(e, ["input"]) ||
-    (isCall(e, ["int", "float", "str"]) && e.args.length == 1 && isCall(e.args[0], ["input"]));
-  const usesFn = (x) => {
-    let f = false;
-    (function w(o) {
-      if (!o || f || typeof o != "object") return;
-      if (Array.isArray(o)) {
-        o.forEach(w);
+    /** The original source text of part of the program. */
+    sourceOf = (part) => (part.tx !== undefined ? part.tx : src.slice(part.s, part.e).trim());
+  /** True if an expression calls one of the named functions. */
+  const isCall = (expr, names) =>
+    expr && expr.k == "call" && expr.f.k == "name" && names.includes(expr.f.id);
+  /** True if an expression asks for input (input(), or int(input()) and similar). */
+  const isInput = (expr) =>
+    isCall(expr, ["input"]) ||
+    (isCall(expr, ["int", "float", "str"]) &&
+      expr.args.length == 1 &&
+      isCall(expr.args[0], ["input"]));
+  /** True if a statement calls one of the program's own functions. */
+  const usesFn = (part) => {
+    let found = false;
+    (function walk(item) {
+      if (!item || found || typeof item != "object") return;
+      if (Array.isArray(item)) {
+        item.forEach(walk);
         return;
       }
-      if (o.k == "call" && o.f.k == "name" && defs.has(o.f.id)) f = true;
-      for (const k in o) if (k != "s" && k != "e" && k != "ln") w(o[k]);
-    })(x);
-    return f;
+      if (item.k == "call" && item.f.k == "name" && defs.has(item.f.id)) found = true;
+      for (const key in item) if (key != "s" && key != "e" && key != "ln") walk(item[key]);
+    })(part);
+    return found;
   };
-  const isFileOp = (e) =>
-    e &&
-    e.k == "call" &&
-    (isCall(e, ["open"]) ||
-      (e.f.k == "attr" && ["read", "readline", "readlines", "write", "close"].includes(e.f.a)));
-  const gType = (st) =>
-    (st.k == "expr" && isCall(st.value, ["print"])) ||
-    (st.k == "assign" && isIn(st.value)) ||
-    (st.k == "expr" && isFileOp(st.value)) ||
-    (st.k == "assign" && isFileOp(st.value))
-      ? isFileOp(st.value)
+  /** True if an expression opens, reads, writes or closes a file. */
+  const isFileOp = (expr) =>
+    expr &&
+    expr.k == "call" &&
+    (isCall(expr, ["open"]) ||
+      (expr.f.k == "attr" &&
+        ["read", "readline", "readlines", "write", "close"].includes(expr.f.a)));
+  /** Which kind of block a simple statement becomes: File, Input/Output, Subroutine or Process. */
+  const blockTypeFor = (stmt) =>
+    (stmt.k == "expr" && isCall(stmt.value, ["print"])) ||
+    (stmt.k == "assign" && isInput(stmt.value)) ||
+    (stmt.k == "expr" && isFileOp(stmt.value)) ||
+    (stmt.k == "assign" && isFileOp(stmt.value))
+      ? isFileOp(stmt.value)
         ? "gF"
         : "gIO"
-      : usesFn(st)
+      : usesFn(stmt)
         ? "gS"
         : "gP";
-  function build(name, body, startTx, ln0) {
-    const C = { n: [], e: [] };
-    let u = 0;
-    const pre = (name == "Main" ? "@m" : "@f" + name) + "_";
-    const mk = (t, tx, c, r, ln, x) => {
-      const id = pre + u++;
-      C.n.push({ id, t, tx, x: 30 + c * colSpacing, _r: r, ...(ln ? { ln } : {}), ...(x || {}) });
+  /** Builds the chart for one function (or the main program), laying the blocks out on a grid. */
+  function build(name, body, startTx, startLine) {
+    const chart = { n: [], e: [] };
+    let counter = 0;
+    const idPrefix = (name == "Main" ? "@m" : "@f" + name) + "_";
+    /** Adds a block to the chart at the given column and row and returns its id. */
+    const makeBlock = (type, text, column, row, line, extra) => {
+      const id = idPrefix + counter++;
+      chart.n.push({
+        id,
+        t: type,
+        tx: text,
+        x: 30 + column * colSpacing,
+        _r: row,
+        ...(line ? { ln: line } : {}),
+        ...(extra || {}),
+      });
       return id;
     };
-    const link = (ends, to) => ends.forEach(([f, p]) => C.e.push({ f, p, t: to }));
-    function seq(stmts, col, row, ctx, entry) {
+    /** Adds arrows from each open end to the target block. */
+    const link = (ends, target) =>
+      ends.forEach(([from, port]) => chart.e.push({ f: from, p: port, t: target }));
+    /** Lays out a list of statements, starting from the open ends in "entry". Returns the open ends left at the bottom, and the width and height used. */
+    function layoutStatements(stmts, col, row, loop, entry) {
       let cur = entry,
-        r = row,
-        w = 1;
-      for (const st of stmts) {
+        currentRow = row,
+        width = 1;
+      for (const stmt of stmts) {
         if (!cur.length) break;
-        switch (st.k) {
+        switch (stmt.k) {
           case "pass":
           case "import":
             break;
@@ -189,415 +231,470 @@ function codeToCharts(P, src) {
             notes.add("Functions must be defined at the top level, not inside other code.");
             break;
           case "break":
-            if (ctx) ctx.br.push(...cur);
+            if (loop) loop.br.push(...cur);
             cur = [];
             break;
           case "continue":
-            if (ctx) link(cur, ctx.cont);
+            if (loop) link(cur, loop.cont);
             cur = [];
             break;
           case "return": {
-            const id = mk("gT", st.value ? "return " + SX(st.value) : "End", col, r, st.ln, {
-              e: 1,
-            });
-            link(cur, id);
+            const endId = makeBlock(
+              "gT",
+              stmt.value ? "return " + sourceOf(stmt.value) : "End",
+              col,
+              currentRow,
+              stmt.ln,
+              {
+                e: 1,
+              },
+            );
+            link(cur, endId);
             cur = [];
-            r++;
+            currentRow++;
             break;
           }
           case "if": {
-            const d = mk("gD", SX(st.test), col, r, st.ln);
-            link(cur, d);
-            const y = seq(st.body, col, r + 1, ctx, [[d, "yes"]]);
-            let nE = [[d, "no"]],
-              nw = 0,
-              nh = 0;
-            if (st.orelse.length) {
-              const el = st.orelse.length == 1 && st.orelse[0].k == "if";
-              const o = seq(st.orelse, col + y.w, el ? r : r + 1, ctx, [[d, "no"]]);
-              nE = o.ends;
-              nw = o.w;
-              nh = el ? o.h - 1 : o.h;
+            const decision = makeBlock("gD", sourceOf(stmt.test), col, currentRow, stmt.ln);
+            link(cur, decision);
+            const yesPart = layoutStatements(stmt.body, col, currentRow + 1, loop, [
+              [decision, "yes"],
+            ]);
+            let noEnds = [[decision, "no"]],
+              noWidth = 0,
+              noHeight = 0;
+            if (stmt.orelse.length) {
+              const isElif = stmt.orelse.length == 1 && stmt.orelse[0].k == "if";
+              const elsePart = layoutStatements(
+                stmt.orelse,
+                col + yesPart.w,
+                isElif ? currentRow : currentRow + 1,
+                loop,
+                [[decision, "no"]],
+              );
+              noEnds = elsePart.ends;
+              noWidth = elsePart.w;
+              noHeight = isElif ? elsePart.h - 1 : elsePart.h;
             }
-            cur = [...y.ends, ...nE];
-            r += 1 + Math.max(y.h, nh);
-            w = Math.max(w, y.w + nw);
+            cur = [...yesPart.ends, ...noEnds];
+            currentRow += 1 + Math.max(yesPart.h, noHeight);
+            width = Math.max(width, yesPart.w + noWidth);
             break;
           }
           case "while": {
-            const d = mk("gD", SX(st.test), col, r, st.ln);
-            link(cur, d);
-            const c2 = { br: [], cont: d };
-            const b = seq(st.body, col, r + 1, c2, [[d, "yes"]]);
-            link(b.ends, d);
-            cur = [[d, "no"], ...c2.br];
-            r += 1 + b.h;
-            w = Math.max(w, b.w + 1);
+            const whileDecision = makeBlock("gD", sourceOf(stmt.test), col, currentRow, stmt.ln);
+            link(cur, whileDecision);
+            const loopCtx = { br: [], cont: whileDecision };
+            const bodyPart = layoutStatements(stmt.body, col, currentRow + 1, loopCtx, [
+              [whileDecision, "yes"],
+            ]);
+            link(bodyPart.ends, whileDecision);
+            cur = [[whileDecision, "no"], ...loopCtx.br];
+            currentRow += 1 + bodyPart.h;
+            width = Math.max(width, bodyPart.w + 1);
             break;
           }
           case "for": {
-            const v = st.target,
-              it = st.iter,
-              vt = Array.isArray(v) ? v.join(", ") : v,
-              v0 = Array.isArray(v) ? v[0] : v;
+            const target = stmt.target,
+              iterable = stmt.iter,
+              targetText = Array.isArray(target) ? target.join(", ") : target,
+              firstTarget = Array.isArray(target) ? target[0] : target;
             let init,
-              cnd,
-              stp,
-              pv = null;
+              condition,
+              step,
+              pickValue = null;
             if (
-              !Array.isArray(v) &&
-              isCall(it, ["range"]) &&
-              it.args.length >= 1 &&
-              it.args.length <= 3
+              !Array.isArray(target) &&
+              isCall(iterable, ["range"]) &&
+              iterable.args.length >= 1 &&
+              iterable.args.length <= 3
             ) {
-              const a = it.args.map(SX);
-              const [a0, a1, a2] =
-                a.length == 1 ? ["0", a[0], "1"] : a.length == 2 ? [a[0], a[1], "1"] : a;
-              const ng = /^-/.test(a2);
-              init = `${v} = ${a0}`;
-              cnd = `${v} ${ng ? ">" : "<"} ${a1}`;
-              stp = ng ? `${v} = ${v} - ${a2.slice(1).trim()}` : `${v} = ${v} + ${a2}`;
+              const rangeArgs = iterable.args.map(sourceOf);
+              const [startValue, stopValue, stepValue] =
+                rangeArgs.length == 1
+                  ? ["0", rangeArgs[0], "1"]
+                  : rangeArgs.length == 2
+                    ? [rangeArgs[0], rangeArgs[1], "1"]
+                    : rangeArgs;
+              const countsDown = /^-/.test(stepValue);
+              init = `${target} = ${startValue}`;
+              condition = `${target} ${countsDown ? ">" : "<"} ${stopValue}`;
+              step = countsDown
+                ? `${target} = ${target} - ${stepValue.slice(1).trim()}`
+                : `${target} = ${target} + ${stepValue}`;
             } else {
-              const ix = v0 + "_index",
-                itS = SX(it),
-                L = /^\w+$/.test(itS) ? `list(${itS})` : `list(${itS})`;
-              init = `${ix} = 0`;
-              cnd = `${ix} < len(${L})`;
-              pv = `${vt} = ${L}[${ix}]`;
-              stp = `${ix} = ${ix} + 1`;
+              const indexVar = firstTarget + "_index",
+                iterText = sourceOf(iterable),
+                listText = /^\w+$/.test(iterText) ? `list(${iterText})` : `list(${iterText})`;
+              init = `${indexVar} = 0`;
+              condition = `${indexVar} < len(${listText})`;
+              pickValue = `${targetText} = ${listText}[${indexVar}]`;
+              step = `${indexVar} = ${indexVar} + 1`;
             }
             notes.add("for loops are drawn as counting loops, which is how flowcharts show them.");
-            const i0 = mk("gP", init, col, r, st.ln, {
-              fr: pv ? "h" : "i",
-              fv: pv ? v0 + "_index" : v,
+            const initBlock = makeBlock("gP", init, col, currentRow, stmt.ln, {
+              fr: pickValue ? "h" : "i",
+              fv: pickValue ? firstTarget + "_index" : target,
             });
-            link(cur, i0);
-            const d = mk("gD", cnd, col, r + 1, st.ln, {
-              fr: pv ? "hc" : "c",
-              fv: pv ? v0 + "_index" : v,
+            link(cur, initBlock);
+            const forDecision = makeBlock("gD", condition, col, currentRow + 1, stmt.ln, {
+              fr: pickValue ? "hc" : "c",
+              fv: pickValue ? firstTarget + "_index" : target,
             });
-            link([[i0, "next"]], d);
-            let en = [[d, "yes"]],
-              rr = r + 2;
-            if (pv) {
-              const q = mk("gP", pv, col, rr, st.ln);
-              link(en, q);
-              en = [[q, "next"]];
-              rr++;
+            link([[initBlock, "next"]], forDecision);
+            let ends = [[forDecision, "yes"]],
+              nextRow = currentRow + 2;
+            if (pickValue) {
+              const pickBlock = makeBlock("gP", pickValue, col, nextRow, stmt.ln);
+              link(ends, pickBlock);
+              ends = [[pickBlock, "next"]];
+              nextRow++;
             }
-            const inc = mk("gP", stp, col, 0, st.ln, {
-                fr: pv ? "h" : "n",
-                fv: pv ? v0 + "_index" : v,
+            const stepBlock = makeBlock("gP", step, col, 0, stmt.ln, {
+                fr: pickValue ? "h" : "n",
+                fv: pickValue ? firstTarget + "_index" : target,
               }),
-              c2 = { br: [], cont: inc };
-            const b = seq(st.body, col, rr, c2, en);
-            C.n.find((n) => n.id == inc)._r = rr + b.h;
-            link(b.ends, inc);
-            link([[inc, "next"]], d);
-            cur = [[d, "no"], ...c2.br];
-            r = rr + b.h + 1;
-            w = Math.max(w, b.w + 1);
+              forLoopCtx = { br: [], cont: stepBlock };
+            const forBody = layoutStatements(stmt.body, col, nextRow, forLoopCtx, ends);
+            chart.n.find((block) => block.id == stepBlock)._r = nextRow + forBody.h;
+            link(forBody.ends, stepBlock);
+            link([[stepBlock, "next"]], forDecision);
+            cur = [[forDecision, "no"], ...forLoopCtx.br];
+            currentRow = nextRow + forBody.h + 1;
+            width = Math.max(width, forBody.w + 1);
             break;
           }
           default: {
-            if (st.k == "expr" && (st.value.k == "str" || st.value.k == "fstr")) break;
-            const id = mk(gType(st), SX(st), col, r, st.ln);
-            link(cur, id);
-            cur = [[id, "next"]];
-            r++;
+            if (stmt.k == "expr" && (stmt.value.k == "str" || stmt.value.k == "fstr")) break;
+            const blockId = makeBlock(blockTypeFor(stmt), sourceOf(stmt), col, currentRow, stmt.ln);
+            link(cur, blockId);
+            cur = [[blockId, "next"]];
+            currentRow++;
           }
         }
       }
-      return { ends: cur, w, h: r - row };
+      return { ends: cur, w: width, h: currentRow - row };
     }
-    const s0 = mk("gT", startTx, 0, 0, ln0);
-    const b = seq(body, 0, 1, null, [[s0, "next"]]);
-    if (b.ends.length) {
-      const en = mk("gT", "End", 0, 1 + b.h, 0, { e: 1 });
-      link(b.ends, en);
+    const startBlock = makeBlock("gT", startTx, 0, 0, startLine);
+    const mainBody = layoutStatements(body, 0, 1, null, [[startBlock, "next"]]);
+    if (mainBody.ends.length) {
+      const endBlock = makeBlock("gT", "End", 0, 1 + mainBody.h, 0, { e: 1 });
+      link(mainBody.ends, endBlock);
     }
     const rows = [];
-    C.n.forEach((n) => {
-      rows[n._r] = Math.max(rows[n._r] || 0, blockHeight(n));
+    chart.n.forEach((block) => {
+      rows[block._r] = Math.max(rows[block._r] || 0, blockHeight(block));
     });
-    let y = 40;
-    const ry = [];
-    for (let i = 0; i < rows.length; i++) {
-      ry[i] = y;
-      y += (rows[i] || BLOCK_H) + 50;
+    let rowY = 40;
+    const rowYs = [];
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      rowYs[rowIndex] = rowY;
+      rowY += (rows[rowIndex] || BLOCK_H) + 50;
     }
-    C.n.forEach((n) => {
-      n.y = ry[n._r];
-      delete n._r;
+    chart.n.forEach((block) => {
+      block.y = rowYs[block._r];
+      delete block._r;
     });
-    C.st = C.n.find((n) => n.id == s0);
-    return C;
+    chart.st = chart.n.find((block) => block.id == startBlock);
+    return chart;
   }
-  P.body
-    .filter((s) => s.k == "def")
-    .forEach((d) => {
-      charts[d.name] = build(
-        d.name,
-        d.body,
-        `${d.name}(${d.params.map((q) => q.n + (q.d ? "=" + SX(q.d) : "")).join(", ")})`,
-        d.ln,
+  parsed.body
+    .filter((stmt) => stmt.k == "def")
+    .forEach((funcDef) => {
+      charts[funcDef.name] = build(
+        funcDef.name,
+        funcDef.body,
+        `${funcDef.name}(${funcDef.params.map((param) => param.n + (param.d ? "=" + sourceOf(param.d) : "")).join(", ")})`,
+        funcDef.ln,
       );
     });
   charts.Main = build(
     "Main",
-    P.body.filter((s) => s.k != "def"),
+    parsed.body.filter((stmt) => stmt.k != "def"),
     "Start",
     0,
   );
-  const imp = [];
-  (function w(b) {
-    for (const st of b || []) {
-      if (st.k == "import") {
-        if ((st.mods || []).some(([m, a]) => m != a) || (st.names || []).some(([m, a]) => m != a))
+  const imports = [];
+  (function collectImports(body) {
+    for (const stmt of body || []) {
+      if (stmt.k == "import") {
+        if (
+          (stmt.mods || []).some(([module, alias]) => module != alias) ||
+          (stmt.names || []).some(([module, alias]) => module != alias)
+        )
           notes.add(
             "Flowcharts don't show import lines, so names made with 'as' won't work when you run the flowchart. Use plain import random instead.",
           );
-        for (const m of st.from ? [st.from] : (st.mods || []).map((x) => x[0]))
-          if (!MODULES[m])
+        for (const moduleName of stmt.from ? [stmt.from] : (stmt.mods || []).map((item) => item[0]))
+          if (!MODULES[moduleName])
             throw new PyError(
               "ModuleNotFoundError",
-              `No module named '${m}'. You can use random, math and time here.`,
-              st.ln,
+              `No module named '${moduleName}'. You can use random, math and time here.`,
+              stmt.ln,
             );
-        imp.push(st);
-      } else if (st.body) w(st.body);
+        imports.push(stmt);
+      } else if (stmt.body) collectImports(stmt.body);
     }
-  })(P.body);
-  Object.defineProperty(charts, "_imp", { value: imp, enumerable: false });
+  })(parsed.body);
+  Object.defineProperty(charts, "_imp", { value: imports, enumerable: false });
   return { charts, notes: [...notes] };
 }
 
 /* ---- flowchart -> code ---- */
-function chartToLines(C, isFn, base) {
-  const by = (id) => C.n.find((n) => n.id == id),
-    nx = (id, p) => {
-      const e = C.e.find((e) => e.f == id && e.p == p);
-      return e ? e.t : null;
+/** Turns one chart back into Python lines. Finds loops (arrows that jump back up) and if/else shapes, so the code is structured rather than full of jumps. */
+function chartToLines(chart, isFunction, indent) {
+  /** The block with the given id. */
+  const blockById = (id) => chart.n.find((block) => block.id == id),
+    /** The block the arrow from a block's port leads to. */
+    nextOf = (id, port) => {
+      const arrow = chart.e.find((edge) => edge.f == id && edge.p == port);
+      return arrow ? arrow.t : null;
     };
-  const st = C.st || C.n.find((n) => n.t == "gT" && !n.e);
-  if (!st) return [base + "# This flowchart has no Start block"];
-  const col = {},
-    HD = new Map();
-  (function dfs(u) {
-    col[u] = 1;
-    for (const e of C.e.filter((e) => e.f == u)) {
-      if (col[e.t] == 1) {
-        if (!HD.has(e.t)) HD.set(e.t, new Set());
-        HD.get(e.t).add(u);
-      } else if (!col[e.t]) dfs(e.t);
+  const startBlock = chart.st || chart.n.find((block) => block.t == "gT" && !block.e);
+  if (!startBlock) return [indent + "# This flowchart has no Start block"];
+  const visitState = {},
+    loopHeads = new Map();
+  (function findLoops(blockId) {
+    visitState[blockId] = 1;
+    for (const arrow of chart.e.filter((edge) => edge.f == blockId)) {
+      if (visitState[arrow.t] == 1) {
+        if (!loopHeads.has(arrow.t)) loopHeads.set(arrow.t, new Set());
+        loopHeads.get(arrow.t).add(blockId);
+      } else if (!visitState[arrow.t]) findLoops(arrow.t);
     }
-    col[u] = 2;
-  })(st.id);
-  const loopSet = (h) => {
-    const s = new Set([h]),
-      stk = [...HD.get(h)];
-    while (stk.length) {
-      const x = stk.pop();
-      if (s.has(x)) continue;
-      s.add(x);
-      C.e.filter((e) => e.t == x).forEach((e) => stk.push(e.f));
+    visitState[blockId] = 2;
+  })(startBlock.id);
+  /** Every block inside the loop that starts at head. */
+  const loopBlocks = (head) => {
+    const inLoop = new Set([head]),
+      stack = [...loopHeads.get(head)];
+    while (stack.length) {
+      const blockId = stack.pop();
+      if (inLoop.has(blockId)) continue;
+      inLoop.add(blockId);
+      chart.e.filter((arrow) => arrow.t == blockId).forEach((edge) => stack.push(edge.f));
     }
-    return s;
+    return inLoop;
   };
-  const reach = (a, stop) => {
-    const d = new Map();
-    if (!a) return d;
-    const q = [a];
-    d.set(a, 0);
-    while (q.length) {
-      const x = q.shift();
-      if (stop.has(x)) continue;
-      for (const e of C.e.filter((e) => e.f == x))
-        if (!d.has(e.t)) {
-          d.set(e.t, d.get(x) + 1);
-          q.push(e.t);
+  /** How many arrows away each block is from a starting block, stopping at any block in "stop". */
+  const distancesFrom = (from, stop) => {
+    const distances = new Map();
+    if (!from) return distances;
+    const queue = [from];
+    distances.set(from, 0);
+    while (queue.length) {
+      const blockId = queue.shift();
+      if (stop.has(blockId)) continue;
+      for (const arrow of chart.e.filter((edge) => edge.f == blockId))
+        if (!distances.has(arrow.t)) {
+          distances.set(arrow.t, distances.get(blockId) + 1);
+          queue.push(arrow.t);
         }
     }
-    return d;
+    return distances;
   };
-  const merge = (a, b, stop) => {
-    const A = reach(a, stop),
-      B = reach(b, stop);
+  /** Where the Yes and No branches of a decision meet again. */
+  const mergePoint = (yesStart, noStart, stop) => {
+    const fromYes = distancesFrom(yesStart, stop),
+      fromNo = distancesFrom(noStart, stop);
     let best = null,
-      bs = 1e9;
-    for (const [k, v] of A)
-      if (B.has(k)) {
-        const s = Math.max(v, B.get(k));
-        if (s < bs) {
-          bs = s;
-          best = k;
+      bestScore = 1e9;
+    for (const [blockId, distance] of fromYes)
+      if (fromNo.has(blockId)) {
+        const score = Math.max(distance, fromNo.get(blockId));
+        if (score < bestScore) {
+          bestScore = score;
+          best = blockId;
         }
       }
     return best;
   };
-  const cond = (n) => normaliseCondition(n.tx) || "True";
-  const neg = (c) => {
-    const m = /^([^<>=!]+?)\s*(==|!=|<=|>=|<|>)\s*([^<>=!]+)$/.exec(c);
-    if (m && !/\b(and|or|not|in|if)\b/.test(c))
-      return `${m[1].trim()} ${{ "==": "!=", "!=": "==", "<=": ">", ">=": "<", "<": ">=", ">": "<=" }[m[2]]} ${m[3].trim()}`;
-    const k = /^not\s+\((.*)\)$/.exec(c);
-    return k ? k[1] : `not (${c})`;
+  /** The Python condition in a decision block. */
+  const conditionOf = (block) => normaliseCondition(block.tx) || "True";
+  /** The opposite of a condition, e.g. x < 5 becomes x >= 5. */
+  const negate = (condition) => {
+    const match = /^([^<>=!]+?)\s*(==|!=|<=|>=|<|>)\s*([^<>=!]+)$/.exec(condition);
+    if (match && !/\b(and|or|not|in|if)\b/.test(condition))
+      return `${match[1].trim()} ${{ "==": "!=", "!=": "==", "<=": ">", ">=": "<", "<": ">=", ">": "<=" }[match[2]]} ${match[3].trim()}`;
+    const notMatch = /^not\s+\((.*)\)$/.exec(condition);
+    return notMatch ? notMatch[1] : `not (${condition})`;
   };
-  const lines = (n) =>
-    (n.tx || "")
+  /** The Python lines in a block. */
+  const blockCode = (block) =>
+    (block.tx || "")
       .split("\n")
-      .map((l) => l.trim())
+      .map((line) => line.trim())
       .filter(Boolean)
-      .map((l) => (n.t == "gIO" ? normaliseIO(l) : l));
+      .map((line) => (block.t == "gIO" ? normaliseIO(line) : line));
   const out = [],
     done = new Set();
-  function seq(id, stop, ind, L, first) {
-    while (id) {
-      if (!first && stop.has(id)) return;
+  /** Writes the Python for blocks one after another until it reaches a block in "stop". */
+  function emitSequence(blockId, stop, indent, loopInfo, first) {
+    while (blockId) {
+      if (!first && stop.has(blockId)) return;
       first = false;
-      if (L && id == L.exit) {
-        out.push(ind + "break");
+      if (loopInfo && blockId == loopInfo.exit) {
+        out.push(indent + "break");
         return;
       }
-      if (done.has(id)) {
-        out.push(ind + "# (an arrow jumps back here in a way Python can't show)");
+      if (done.has(blockId)) {
+        out.push(indent + "# (an arrow jumps back here in a way Python can't show)");
         return;
       }
-      if (HD.has(id) && !(L && L.h == id)) {
-        id = loop(id, stop, ind, L);
+      if (loopHeads.has(blockId) && !(loopInfo && loopInfo.h == blockId)) {
+        blockId = emitLoop(blockId, stop, indent, loopInfo);
         continue;
       }
-      const n = by(id);
-      if (!n) return;
-      done.add(id);
-      if (n.t == "gT") {
-        if (n.e) {
-          const t = (n.tx || "").trim();
-          if (isFn && /^return\b/i.test(t)) out.push(ind + t.replace(/^return/i, "return"));
+      const block = blockById(blockId);
+      if (!block) return;
+      done.add(blockId);
+      if (block.t == "gT") {
+        if (block.e) {
+          const text = (block.tx || "").trim();
+          if (isFunction && /^return\b/i.test(text))
+            out.push(indent + text.replace(/^return/i, "return"));
           return;
         }
-        id = nx(id, "next");
+        blockId = nextOf(blockId, "next");
         continue;
       }
-      if (n.t == "gD") {
-        id = ifs(n, stop, ind, L);
+      if (block.t == "gD") {
+        blockId = emitIf(block, stop, indent, loopInfo);
         continue;
       }
-      lines(n).forEach((l) => out.push(ind + l));
-      id = nx(id, "next");
+      blockCode(block).forEach((line) => out.push(indent + line));
+      blockId = nextOf(blockId, "next");
     }
   }
-  function body(id, stop, ind, L) {
-    const k = out.length;
-    seq(id, stop, ind, L, false);
-    if (out.length == k) out.push(ind + "pass");
+  /** Like emitSequence, but writes "pass" if nothing was written. */
+  function emitBody(blockId, stop, indent, loopInfo) {
+    const before = out.length;
+    emitSequence(blockId, stop, indent, loopInfo, false);
+    if (out.length == before) out.push(indent + "pass");
   }
-  function ifs(n, stop, ind, L) {
-    const y = nx(n.id, "yes"),
-      no = nx(n.id, "no"),
-      c = cond(n);
-    if (L && (y == L.exit) != (no == L.exit)) {
-      const tx = y == L.exit;
-      out.push(ind + "if " + (tx ? c : neg(c)) + ":", ind + "    break");
-      return tx ? no : y;
+  /** Writes an if / elif / else for a decision block. Returns the block after it. */
+  function emitIf(block, stop, indent, loopInfo) {
+    const yesId = nextOf(block.id, "yes"),
+      noId = nextOf(block.id, "no"),
+      condition = conditionOf(block);
+    if (loopInfo && (yesId == loopInfo.exit) != (noId == loopInfo.exit)) {
+      const breaksOnYes = yesId == loopInfo.exit;
+      out.push(
+        indent + "if " + (breaksOnYes ? condition : negate(condition)) + ":",
+        indent + "    break",
+      );
+      return breaksOnYes ? noId : yesId;
     }
-    const m = merge(y, no, stop),
-      st2 = new Set([...stop, ...(m ? [m] : [])]),
-      emp = (x) => !x || x == m || stop.has(x);
-    if (emp(y) && emp(no)) return m;
-    if (emp(y)) {
-      out.push(ind + "if " + neg(c) + ":");
-      body(no, st2, ind + "    ", L);
-      return m;
+    const joinId = mergePoint(yesId, noId, stop),
+      innerStop = new Set([...stop, ...(joinId ? [joinId] : [])]),
+      isEmptyBranch = (blockId) => !blockId || blockId == joinId || stop.has(blockId);
+    if (isEmptyBranch(yesId) && isEmptyBranch(noId)) return joinId;
+    if (isEmptyBranch(yesId)) {
+      out.push(indent + "if " + negate(condition) + ":");
+      emitBody(noId, innerStop, indent + "    ", loopInfo);
+      return joinId;
     }
-    out.push(ind + "if " + c + ":");
-    body(y, st2, ind + "    ", L);
-    let d = no;
-    while (d && !emp(d)) {
-      const dn = by(d);
+    out.push(indent + "if " + condition + ":");
+    emitBody(yesId, innerStop, indent + "    ", loopInfo);
+    let elseId = noId;
+    while (elseId && !isEmptyBranch(elseId)) {
+      const elseBlock = blockById(elseId);
       if (
-        dn &&
-        dn.t == "gD" &&
-        !HD.has(d) &&
-        !done.has(d) &&
-        !(L && (nx(d, "yes") == L.exit || nx(d, "no") == L.exit)) &&
-        merge(nx(d, "yes"), nx(d, "no"), stop) == m
+        elseBlock &&
+        elseBlock.t == "gD" &&
+        !loopHeads.has(elseId) &&
+        !done.has(elseId) &&
+        !(
+          loopInfo &&
+          (nextOf(elseId, "yes") == loopInfo.exit || nextOf(elseId, "no") == loopInfo.exit)
+        ) &&
+        mergePoint(nextOf(elseId, "yes"), nextOf(elseId, "no"), stop) == joinId
       ) {
-        done.add(d);
-        out.push(ind + "elif " + cond(dn) + ":");
-        body(nx(d, "yes"), st2, ind + "    ", L);
-        d = nx(d, "no");
+        done.add(elseId);
+        out.push(indent + "elif " + conditionOf(elseBlock) + ":");
+        emitBody(nextOf(elseId, "yes"), innerStop, indent + "    ", loopInfo);
+        elseId = nextOf(elseId, "no");
         continue;
       }
-      out.push(ind + "else:");
-      body(d, st2, ind + "    ", L);
+      out.push(indent + "else:");
+      emitBody(elseId, innerStop, indent + "    ", loopInfo);
       break;
     }
-    return m;
+    return joinId;
   }
-  function loop(h, stop, ind, L) {
-    const set = loopSet(h),
-      n = by(h),
-      ex = [];
-    set.forEach((x) => C.e.filter((e) => e.f == x && !set.has(e.t)).forEach((e) => ex.push(e)));
-    const hx = ex.find((e) => e.f == h);
-    if (n.t == "gD" && hx) {
-      const inP = hx.p == "yes" ? "no" : "yes",
-        c = cond(n);
-      done.add(h);
-      out.push(ind + "while " + (inP == "yes" ? c : neg(c)) + ":");
-      body(nx(h, inP), new Set([h]), ind + "    ", { h, exit: hx.t });
-      return hx.t;
+  /** Writes a while loop for the loop starting at head. Returns the block after the loop. */
+  function emitLoop(head, stop, indent, loopInfo) {
+    const set = loopBlocks(head),
+      block = blockById(head),
+      exits = [];
+    set.forEach((blockId) =>
+      chart.e
+        .filter((arrow) => arrow.f == blockId && !set.has(arrow.t))
+        .forEach((edge) => exits.push(edge)),
+    );
+    const headExit = exits.find((arrow) => arrow.f == head);
+    if (block.t == "gD" && headExit) {
+      const insidePort = headExit.p == "yes" ? "no" : "yes",
+        condition = conditionOf(block);
+      done.add(head);
+      out.push(indent + "while " + (insidePort == "yes" ? condition : negate(condition)) + ":");
+      emitBody(nextOf(head, insidePort), new Set([head]), indent + "    ", {
+        h: head,
+        exit: headExit.t,
+      });
+      return headExit.t;
     }
-    const exitT = ex.length ? ex[0].t : null;
-    out.push(ind + "while True:");
-    const k = out.length;
-    seq(h, new Set([h]), ind + "    ", { h, exit: exitT }, true);
-    if (out.length == k) out.push(ind + "    pass");
-    return exitT;
+    const exitTarget = exits.length ? exits[0].t : null;
+    out.push(indent + "while True:");
+    const before = out.length;
+    emitSequence(head, new Set([head]), indent + "    ", { h: head, exit: exitTarget }, true);
+    if (out.length == before) out.push(indent + "    pass");
+    return exitTarget;
   }
-  seq(st.id, new Set(), base, null, false);
+  emitSequence(startBlock.id, new Set(), indent, null, false);
   return out;
 }
+/** Every chart on the canvas, by name. */
 const allCharts = () => {
-  const o = {};
-  chartList().forEach((c) => {
-    if (!o[c.name]) o[c.name] = { n: flow.n, e: flow.e, st: c.st };
+  const charts = {};
+  chartList().forEach((chart) => {
+    if (!charts[chart.name]) charts[chart.name] = { n: flow.n, e: flow.e, st: chart.st };
   });
-  return o;
+  return charts;
 };
+/** Turns the flowchart into a Python program, adding the import lines it needs. */
 function chartToPy() {
-  const ch = allCharts(),
-    L = [];
-  for (const f of Object.keys(ch).filter((k) => k != "Main")) {
-    const C = ch[f];
-    L.push(`def ${f}(${fnParams(C.st.tx).join(", ")}):`);
-    const b = chartToLines(C, true, "    ");
-    L.push(...(b.length ? b : ["    pass"]), "", "");
+  const charts = allCharts(),
+    lines = [];
+  for (const name of Object.keys(charts).filter((key) => key != "Main")) {
+    const chart = charts[name];
+    lines.push(`def ${name}(${fnParams(chart.st.tx).join(", ")}):`);
+    const bodyLines = chartToLines(chart, true, "    ");
+    lines.push(...(bodyLines.length ? bodyLines : ["    pass"]), "", "");
   }
-  if (ch.Main) L.push(...chartToLines(ch.Main, false, ""));
-  let code = L.join("\n").replace(/\n+$/, "") + "\n";
+  if (charts.Main) lines.push(...chartToLines(charts.Main, false, ""));
+  let code = lines.join("\n").replace(/\n+$/, "") + "\n";
   if (/\bmath\./.test(code)) code = "import math\n" + code;
   if (/\brandom\./.test(code)) code = "import random\n" + code;
   {
-    const fr = {},
-      cands = [...Object.entries(BARE_IMPORTS), ["random", "random"]];
-    for (const [nm, md] of cands) {
+    const fromImports = {},
+      candidates = [...Object.entries(BARE_IMPORTS), ["random", "random"]];
+    for (const [importName, module] of candidates) {
       const used =
-        nm == "pi"
+        importName == "pi"
           ? /(^|[^.\w"'])pi\b/m.test(code)
-          : new RegExp("(^|[^.\\w])" + nm + "\\s*\\(", "m").test(code);
+          : new RegExp("(^|[^.\\w])" + importName + "\\s*\\(", "m").test(code);
       if (
         used &&
-        !new RegExp("\\bdef\\s+" + nm + "\\b").test(code) &&
-        !new RegExp("(^|\\n)\\s*" + nm + "\\s*=[^=]").test(code)
+        !new RegExp("\\bdef\\s+" + importName + "\\b").test(code) &&
+        !new RegExp("(^|\\n)\\s*" + importName + "\\s*=[^=]").test(code)
       )
-        (fr[md] = fr[md] || []).push(nm);
+        (fromImports[module] = fromImports[module] || []).push(importName);
     }
-    const fl = Object.entries(fr)
-      .map(([m, ns]) => `from ${m} import ${ns.join(", ")}\n`)
+    const fromLines = Object.entries(fromImports)
+      .map(([module, names]) => `from ${module} import ${names.join(", ")}\n`)
       .join("");
-    code = code.replace(/^((?:import \w+\n)*)/, "$1" + fl);
+    code = code.replace(/^((?:import \w+\n)*)/, "$1" + fromLines);
   }
   if (/^(import|from) /.test(code))
     code = code.replace(/^((?:(?:import \w+|from \w+ import [\w, ]+)\n)+)/, "$1\n");

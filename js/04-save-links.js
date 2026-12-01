@@ -2,6 +2,7 @@
 
 /* python */
 /* save link */
+/** The object that goes into a save link: the mimic and flowchart in KS3, or the code and charts in GCSE. */
 const saveObject = () =>
   isGcse
     ? {
@@ -14,6 +15,7 @@ const saveObject = () =>
         ...(Object.keys(FILES).length ? { files: FILES } : {}),
       }
     : { m: flow.m, n: flow.n, e: flow.e, act: flow.act, cs: flow.cs, vars: flow.vars };
+/** The save object as plain (uncompressed) base64 text: the old link format. */
 const encodeSave = () =>
   btoa(unescape(encodeURIComponent(JSON.stringify(saveObject()))))
     .replace(/\+/g, "-")
@@ -21,34 +23,37 @@ const encodeSave = () =>
     .replace(/=+$/, "");
 /* short links: deflate the JSON (old uncompressed links still open) */
 const zipCache = {};
-async function compressSave(o) {
-  const j = JSON.stringify(o);
+/** Compresses the save object into a short link code (starting with "z"). */
+async function compressSave(data) {
+  const json = JSON.stringify(data);
   if (!window.CompressionStream)
-    return btoa(unescape(encodeURIComponent(j)))
+    return btoa(unescape(encodeURIComponent(json)))
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
       .replace(/=+$/, "");
-  const st_ = new Blob([j]).stream().pipeThrough(new CompressionStream("deflate-raw")),
-    b = new Uint8Array(await new Response(st_).arrayBuffer());
+  const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw")),
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   let bin = "";
-  for (let i = 0; i < b.length; i += 8192)
-    bin += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+  for (let index = 0; index < bytes.length; index += 8192)
+    bin += String.fromCharCode.apply(null, bytes.subarray(index, index + 8192));
   return "z" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-async function decompressSave(h) {
-  let t = h.slice(1).replace(/-/g, "+").replace(/_/g, "/");
-  while (t.length % 4) t += "=";
-  const bin = atob(t),
-    b = Uint8Array.from(bin, (c) => c.charCodeAt(0)),
-    st_ = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return JSON.parse(await new Response(st_).text());
+/** Turns a compressed link code back into the save object. */
+async function decompressSave(hash) {
+  let base64 = hash.slice(1).replace(/-/g, "+").replace(/_/g, "/");
+  while (base64.length % 4) base64 += "=";
+  const binary = atob(base64),
+    bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0)),
+    stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
 }
-function decodeSave(h) {
-  if (zipCache[h]) return zipCache[h];
-  if (h[0] == "z") throw Error("compressed");
-  h = h.replace(/-/g, "+").replace(/_/g, "/");
-  while (h.length % 4) h += "=";
-  return JSON.parse(decodeURIComponent(escape(atob(h))));
+/** Turns an old uncompressed link code back into the save object. */
+function decodeSave(hash) {
+  if (zipCache[hash]) return zipCache[hash];
+  if (hash[0] == "z") throw Error("compressed");
+  hash = hash.replace(/-/g, "+").replace(/_/g, "/");
+  while (hash.length % 4) hash += "=";
+  return JSON.parse(decodeURIComponent(escape(atob(hash))));
 }
 const NAME_MIGRATIONS = {
   cross: {
@@ -100,127 +105,159 @@ const NAME_MIGRATIONS = {
     At2: "LiftAt2",
   },
 };
-function migNames(S) {
-  const mp = NAME_MIGRATIONS[S.m];
-  if (!mp) return;
-  const r = (v) => mp[v] || v,
-    rx = new RegExp("\\b(" + Object.keys(mp).join("|") + ")\\b", "g"),
-    m = S.mm;
-  if (!m.lamps.some((l) => mp[l.o]) && !m.inps.some((i) => mp[i.k])) return;
-  m.lamps.forEach((l) => (l.o = r(l.o)));
-  m.inps.forEach((i) => (i.k = r(i.k)));
-  m.latch = Object.fromEntries(Object.entries(m.latch).map(([a, b]) => [r(a), r(b)]));
-  [S, ...Object.values(S.cs || {})].forEach((C) =>
-    (C.n || []).forEach((n) => {
-      if (n.t == "out" && n.o) n.o.forEach((x) => (x.a = r(x.a)));
-      if (n.t == "dec") {
-        if (n.i) n.i = r(n.i);
-        if (n.cv) n.cv = r(n.cv);
-        if (n.q) n.q = n.q.replace(rx, (v) => mp[v]);
+/** Updates flowcharts saved with old input and output names (from earlier versions) to the current names. */
+function migrateOldNames(saved) {
+  const renames = NAME_MIGRATIONS[saved.m];
+  if (!renames) return;
+  /** The new name for an old input or output name. */
+  const renameOne = (oldName) => renames[oldName] || oldName,
+    renamePattern = new RegExp("\\b(" + Object.keys(renames).join("|") + ")\\b", "g"),
+    model = saved.mm;
+  if (!model.lamps.some((lamp) => renames[lamp.o]) && !model.inps.some((input) => renames[input.k]))
+    return;
+  model.lamps.forEach((lamp) => (lamp.o = renameOne(lamp.o)));
+  model.inps.forEach((input) => (input.k = renameOne(input.k)));
+  model.latch = Object.fromEntries(
+    Object.entries(model.latch).map(([output, input]) => [renameOne(output), renameOne(input)]),
+  );
+  [saved, ...Object.values(saved.cs || {})].forEach((chart) =>
+    (chart.n || []).forEach((node) => {
+      if (node.t == "out" && node.o)
+        node.o.forEach((setting) => (setting.a = renameOne(setting.a)));
+      if (node.t == "dec") {
+        if (node.i) node.i = renameOne(node.i);
+        if (node.cv) node.cv = renameOne(node.cv);
+        if (node.q) node.q = node.q.replace(renamePattern, (word) => renames[word]);
       }
     }),
   );
-  const f = mimicModel(S.m);
-  f.lamps.forEach((q) => {
-    if (!m.lamps.some((z) => z.o == q.o)) m.lamps.push({ ...q });
+  const fresh = mimicModel(saved.m);
+  fresh.lamps.forEach((lamp) => {
+    if (!model.lamps.some((existing) => existing.o == lamp.o)) model.lamps.push({ ...lamp });
   });
-  f.inps.forEach((q) => {
-    if (!m.inps.some((z) => z.k == q.k)) m.inps.push({ ...q });
+  fresh.inps.forEach((input) => {
+    if (!model.inps.some((existing) => existing.k == input.k)) model.inps.push({ ...input });
   });
-  Object.assign(m.latch, f.latch);
+  Object.assign(model.latch, fresh.latch);
 }
-function loadFromLink(h, auto) {
-  if (h[0] == "z" && !zipCache[h]) {
+/** Opens a flowchart from a save link (or a teacher task link). Returns true if it worked. */
+function loadFromLink(hash, fromAddressBar) {
+  if (hash[0] == "z" && !zipCache[hash]) {
     if (!window.DecompressionStream) {
       setStatus("This browser is too old to open that link.");
       return false;
     }
-    decompressSave(h)
-      .then((o) => {
-        zipCache[h] = o;
-        if (loadFromLink(h, auto)) {
+    decompressSave(hash)
+      .then((data) => {
+        zipCache[hash] = data;
+        if (loadFromLink(hash, fromAddressBar)) {
           document.body.classList.remove("home");
-          histReset();
-          setStatus(o && o.task ? $("#st").textContent : "Flowchart opened.");
+          resetHistory();
+          setStatus(data && data.task ? $("#st").textContent : "Flowchart opened.");
         }
       })
       .catch(() => setStatus("That link couldn’t be opened."));
     return true;
   }
   try {
-    const o = decodeSave(h);
-    if (o && o.md == "g" && Array.isArray(o.n)) {
-      loadGcseFlow(o);
+    const decoded = decodeSave(hash);
+    if (decoded && decoded.md == "g" && Array.isArray(decoded.n)) {
+      loadGcseFlow(decoded);
       return true;
     }
     if (isGcse) setMode(false);
-    if (!o || !Array.isArray(o.n) || !Array.isArray(o.e)) throw 0;
-    flow = { m: MIMICS[o.m] ? o.m : "cross", n: o.n, e: o.e };
-    flow.mm = cleanMM(o.mm, flow.m);
-    flow.cs = o.cs && typeof o.cs == "object" ? o.cs : {};
-    flow.act = o.act || "Main";
-    flow.vars = Array.isArray(o.vars) ? o.vars : [];
+    if (!decoded || !Array.isArray(decoded.n) || !Array.isArray(decoded.e)) throw 0;
+    flow = { m: MIMICS[decoded.m] ? decoded.m : "cross", n: decoded.n, e: decoded.e };
+    flow.mm = cleanMimicModel(decoded.mm, flow.m);
+    flow.cs = decoded.cs && typeof decoded.cs == "object" ? decoded.cs : {};
+    flow.act = decoded.act || "Main";
+    flow.vars = Array.isArray(decoded.vars) ? decoded.vars : [];
     try {
-      migNames(flow);
-    } catch (e) {}
+      migrateOldNames(flow);
+    } catch (error) {}
     delete flow.cs[flow.act];
-    if (flow.m == "light" && !(flow.mm.ver >= 3) && !flow.mm.lamps.some((l) => l.o == "Foghorn")) {
-      flow.mm.lamps.forEach((l) => {
-        if (l.o == "Motor") l.o = "Foghorn";
+    if (
+      flow.m == "light" &&
+      !(flow.mm.ver >= 3) &&
+      !flow.mm.lamps.some((lamp) => lamp.o == "Foghorn")
+    ) {
+      flow.mm.lamps.forEach((lamp) => {
+        if (lamp.o == "Motor") lamp.o = "Foghorn";
       });
-      [flow, ...Object.values(flow.cs)].forEach((C) =>
-        C.n.forEach((n) => {
-          if (n.t == "out" && n.o)
-            n.o.forEach((x) => {
-              if (x.a == "Motor") x.a = "Foghorn";
+      [flow, ...Object.values(flow.cs)].forEach((chart) =>
+        chart.n.forEach((node) => {
+          if (node.t == "out" && node.o)
+            node.o.forEach((setting) => {
+              if (setting.a == "Motor") setting.a = "Foghorn";
             });
         }),
       );
     }
     if (!(flow.mm.ver >= 3) && flow.m != "blank") {
-      const f = mimicModel(flow.m);
-      flow.mm.lamps.forEach((l) => {
-        const q = f.lamps.find((z) => z.o == l.o);
-        if (q) Object.assign(l, { x: q.x, y: q.y, r: q.r, ic: q.ic, sd: q.sd });
+      const fresh = mimicModel(flow.m);
+      flow.mm.lamps.forEach((lamp) => {
+        const freshLamp = fresh.lamps.find((candidate) => candidate.o == lamp.o);
+        if (freshLamp)
+          Object.assign(lamp, {
+            x: freshLamp.x,
+            y: freshLamp.y,
+            r: freshLamp.r,
+            ic: freshLamp.ic,
+            sd: freshLamp.sd,
+          });
       });
-      f.lamps.forEach((q) => {
-        if (!flow.mm.lamps.some((z) => z.o == q.o)) flow.mm.lamps.push({ ...q });
+      fresh.lamps.forEach((freshLamp) => {
+        if (!flow.mm.lamps.some((existing) => existing.o == freshLamp.o))
+          flow.mm.lamps.push({ ...freshLamp });
       });
-      flow.mm.inps.forEach((i) => {
-        const q = f.inps.find((z) => z.k == i.k);
-        if (q) Object.assign(i, { x: q.x, y: q.y, r: q.r, bg: q.bg });
+      flow.mm.inps.forEach((input) => {
+        const freshInput = fresh.inps.find((candidate) => candidate.k == input.k);
+        if (freshInput)
+          Object.assign(input, {
+            x: freshInput.x,
+            y: freshInput.y,
+            r: freshInput.r,
+            bg: freshInput.bg,
+          });
       });
       flow.mm.ver = 3;
     }
-    flow.mm.lamps.forEach((l) => {
-      if (l.ic == null) l.ic = "";
+    flow.mm.lamps.forEach((lamp) => {
+      if (lamp.ic == null) lamp.ic = "";
     });
-    flow.mm.inps.forEach((i) => {
-      if (i.x == null) {
-        const b = mimicModel(flow.m).inps.find((q) => q.k == i.k);
-        if (b) Object.assign(i, { x: b.x, y: b.y, r: b.r, bg: b.bg });
+    flow.mm.inps.forEach((input) => {
+      if (input.x == null) {
+        const freshInput = mimicModel(flow.m).inps.find((candidate) => candidate.k == input.k);
+        if (freshInput)
+          Object.assign(input, {
+            x: freshInput.x,
+            y: freshInput.y,
+            r: freshInput.r,
+            bg: freshInput.bg,
+          });
       }
     });
-    flow.n.forEach((n) => {
-      n.x = Math.round(n.x / 10) * 10;
-      n.y = Math.round(n.y / 10) * 10;
-      if (n.t == "out" && !n.o) n.o = [{ a: n.a, v: n.v }];
+    flow.n.forEach((node) => {
+      node.x = Math.round(node.x / 10) * 10;
+      node.y = Math.round(node.y / 10) * 10;
+      if (node.t == "out" && !node.o) node.o = [{ a: node.a, v: node.v }];
     });
     $("#mm").value = flow.m;
     reset();
-    if (o.task && !auto) taskApply(o.task);
+    if (decoded.task && !fromAddressBar) taskApply(decoded.task);
     return true;
-  } catch (e) {
+  } catch (oldLinkError) {
     setStatus("That link couldn’t be opened.");
     return false;
   }
 }
+/** Starts a fresh flowchart for the current mimic. */
 function reset() {
   $("#chk").hidden = true;
   checkBadIds = new Set();
   mergeCharts(flow);
-  setTimeout(histReset, 0);
-  halt();
+  setTimeout(resetHistory, 0);
+  stopRun();
   liveOutputs = {};
   liveInputs = {};
   selectedId = null;
@@ -228,25 +265,25 @@ function reset() {
   selectedIds = new Set();
   selectBox = null;
   pendingArrow = null;
-  mimicSetup();
+  setUpMimic();
   varValues = {};
-  varsUI();
+  renderVariables();
   draw();
   showInspector();
   tabs();
 }
 $("#save").onclick = async () => {
-  const c = await compressSave(saveObject());
+  const code = await compressSave(saveObject());
   dirty = false;
   try {
-    history.replaceState(null, "", "#" + c);
-  } catch (e) {
+    history.replaceState(null, "", "#" + code);
+  } catch (clipboardError) {
     try {
-      location.hash = c;
-    } catch (e2) {}
+      location.hash = code;
+    } catch (promptError) {}
   }
-  const base = location.href.split("#")[0];
-  $("#lk").value = base + "#" + c;
+  const pageUrl = location.href.split("#")[0];
+  $("#lk").value = pageUrl + "#" + code;
   $("#sv").hidden = false;
   $("#lk").select();
 };
@@ -259,17 +296,17 @@ $("#cp").onclick = () =>
     },
   );
 $("#lb").onclick = () => {
-  const v = $("#ld").value.trim(),
-    i = v.indexOf("#"),
-    c = i >= 0 ? v.slice(i + 1) : v;
-  if (c && loadFromLink(c)) {
+  const text = $("#ld").value.trim(),
+    hashAt = text.indexOf("#"),
+    code = hashAt >= 0 ? text.slice(hashAt + 1) : text;
+  if (code && loadFromLink(code)) {
     setStatus("Flowchart opened.");
     $("#sv").hidden = true;
   }
 };
 addEventListener("hashchange", () => {
-  const h = location.hash.slice(1);
-  if (h.length > 20) loadFromLink(h);
+  const hash = location.hash.slice(1);
+  if (hash.length > 20) loadFromLink(hash);
 });
 
 addEventListener("pointercancel", () => {

@@ -3,116 +3,129 @@
 /* ---- offline copy ---- */
 
 /* ---- Files box (kept in memory only) ---- */
-function filesUI() {
-  const el = $("#flist");
-  if (!el || !FILES) return;
-  const ks = Object.keys(FILES);
+/** Draws the Files box: one editable text area per file in FILES, with rename and delete buttons. */
+function renderFilesBox() {
+  const list = $("#flist");
+  if (!list || !FILES) return;
+  const names = Object.keys(FILES);
   if (
     document.activeElement &&
-    el.contains(document.activeElement) &&
+    list.contains(document.activeElement) &&
     document.activeElement.tagName == "TEXTAREA"
   ) {
-    const t = document.activeElement;
-    if (FILES[t.dataset.f] !== undefined && t.value !== FILES[t.dataset.f])
-      t.value = FILES[t.dataset.f];
+    const focused = document.activeElement;
+    if (FILES[focused.dataset.f] !== undefined && focused.value !== FILES[focused.dataset.f])
+      focused.value = FILES[focused.dataset.f];
     return;
   }
-  el.innerHTML = ks.length
-    ? ks
+  list.innerHTML = names.length
+    ? names
         .map(
-          (k) =>
-            `<div class="fi"><div class="fh"><input class="fn" data-f="${escapeHtml(k)}" value="${escapeHtml(k)}" aria-label="File name" spellcheck="false"><button class="fx" data-f="${escapeHtml(k)}" title="Delete this file" aria-label="Delete ${escapeHtml(k)}">✕</button></div><textarea data-f="${escapeHtml(k)}" rows="${Math.min(8, Math.max(2, (FILES[k].match(/\n/g) || []).length + 1))}" spellcheck="false" aria-label="Contents of ${escapeHtml(k)}">${escapeHtml(FILES[k])}</textarea></div>`,
+          (name) =>
+            `<div class="fi"><div class="fh"><input class="fn" data-f="${escapeHtml(name)}" value="${escapeHtml(name)}" aria-label="File name" spellcheck="false"><button class="fx" data-f="${escapeHtml(name)}" title="Delete this file" aria-label="Delete ${escapeHtml(name)}">✕</button></div><textarea data-f="${escapeHtml(name)}" rows="${Math.min(8, Math.max(2, (FILES[name].match(/\n/g) || []).length + 1))}" spellcheck="false" aria-label="Contents of ${escapeHtml(name)}">${escapeHtml(FILES[name])}</textarea></div>`,
         )
         .join("")
     : `<p class="mut" style="margin:0;padding:8px 10px;font-size:12.5px">No files yet. Programs that use <code>open()</code> read and write files here. Nothing is saved to your device.</p>`;
-  el.querySelectorAll("textarea").forEach(
-    (t) =>
-      (t.oninput = () => {
-        FILES[t.dataset.f] = t.value;
+  list.querySelectorAll("textarea").forEach(
+    (box) =>
+      (box.oninput = () => {
+        FILES[box.dataset.f] = box.value;
       }),
   );
-  el.querySelectorAll(".fx").forEach(
-    (b) =>
-      (b.onclick = () => {
-        delete FILES[b.dataset.f];
-        filesUI();
+  list.querySelectorAll(".fx").forEach(
+    (button) =>
+      (button.onclick = () => {
+        delete FILES[button.dataset.f];
+        renderFilesBox();
       }),
   );
-  el.querySelectorAll(".fn").forEach(
-    (i) =>
-      (i.onchange = () => {
-        const o = i.dataset.f,
-          n = i.value.trim().replace(/[\\/:*?"<>|]/g, "");
-        if (!n || n == o || n in FILES) {
-          i.value = o;
+  list.querySelectorAll(".fn").forEach(
+    (input) =>
+      (input.onchange = () => {
+        const oldName = input.dataset.f,
+          newName = input.value.trim().replace(/[\\/:*?"<>|]/g, "");
+        if (!newName || newName == oldName || newName in FILES) {
+          input.value = oldName;
           return;
         }
-        const t = {};
-        for (const k in FILES) t[k == o ? n : k] = FILES[k];
-        FILES = t;
-        filesUI();
+        const renamed = {};
+        for (const name in FILES) renamed[name == oldName ? newName : name] = FILES[name];
+        FILES = renamed;
+        renderFilesBox();
       }),
   );
 }
 $("#fnew").onclick = () => {
-  let k = 1;
-  while ("file" + k + ".txt" in FILES) k++;
-  FILES["file" + k + ".txt"] = "";
-  filesUI();
-  const t = $("#flist").querySelector(`textarea[data-f="file${k}.txt"]`);
-  if (t) t.focus();
+  let number = 1;
+  while ("file" + number + ".txt" in FILES) number++;
+  FILES["file" + number + ".txt"] = "";
+  renderFilesBox();
+  const box = $("#flist").querySelector(`textarea[data-f="file${number}.txt"]`);
+  if (box) box.focus();
 };
-filesUI();
+renderFilesBox();
 /* ---- teacher task links ---- */
 let currentTask = null;
-const taskKey = (m) => "flowbyte-task-" + m;
+/** The key a teacher task is stored under for a mimic. */
+const taskStorageKey = (mimic) => "flowbyte-task-" + mimic;
 const TASKS = {};
-function taskLoad(m) {
-  currentTask = TASKS[m] || null;
+/** Returns the teacher task for a mimic, if a task link was opened. */
+function taskLoad(mimic) {
+  currentTask = TASKS[mimic] || null;
 }
-function taskUI() {
-  const L = MAIN_CHALLENGES[flow.m] || [],
-    B = BONUS_CHALLENGES[flow.m] || [];
+/** Fills in the teacher "make a task link" form with the current mimic's challenges. */
+function renderTaskMaker() {
+  const mainList = MAIN_CHALLENGES[flow.m] || [],
+    bonusList = BONUS_CHALLENGES[flow.m] || [];
   $("#tch").innerHTML =
     `<option value="-1">Any (no challenge)</option>` +
-    L.map((c, i) => `<option value="${i}">${i + 1}. ${escapeHtml(c.t)}</option>`).join("") +
-    B.map(
-      (c, i) => `<option value="${L.length + i}">Bonus ${i + 1}. ${escapeHtml(c.t)}</option>`,
-    ).join("");
+    mainList
+      .map(
+        (challenge, index) =>
+          `<option value="${index}">${index + 1}. ${escapeHtml(challenge.t)}</option>`,
+      )
+      .join("") +
+    bonusList
+      .map(
+        (challenge, index) =>
+          `<option value="${mainList.length + index}">Bonus ${index + 1}. ${escapeHtml(challenge.t)}</option>`,
+      )
+      .join("");
 }
 $("#save").addEventListener("click", () => {
-  if (!isGcse) taskUI();
+  if (!isGcse) renderTaskMaker();
 });
 $("#tmk").onclick = async () => {
-  const gi = +$("#tch").value,
-    msg = $("#tmsg").value.trim().slice(0, 200),
-    empty = $("#temp").checked;
-  const o = {
+  const challengeIndex = +$("#tch").value,
+    message = $("#tmsg").value.trim().slice(0, 200),
+    startEmpty = $("#temp").checked;
+  const task = {
     m: flow.m,
-    n: empty ? [{ id: "s", t: "start", x: 60, y: 40 }] : flow.n,
-    e: empty ? [] : flow.e,
+    n: startEmpty ? [{ id: "s", t: "start", x: 60, y: 40 }] : flow.n,
+    e: startEmpty ? [] : flow.e,
     act: flow.act,
-    cs: empty ? {} : flow.cs,
+    cs: startEmpty ? {} : flow.cs,
     vars: flow.vars,
-    task: { gi, msg },
+    task: { gi: challengeIndex, msg: message },
   };
-  const c = await compressSave(o);
-  $("#lk").value = location.href.split("#")[0] + "#" + c;
+  const code = await compressSave(task);
+  $("#lk").value = location.href.split("#")[0] + "#" + code;
   $("#lk").select();
   setStatus("Task link made. Copy it and share it with your class.");
 };
-function taskApply(t) {
-  if (!t || typeof t != "object") return;
-  const gi = Math.max(-1, Math.min(40, Math.floor(+t.gi) || 0)),
-    msg = String(t.msg || "").slice(0, 200);
-  currentTask = { gi, msg };
+/** Opens a teacher task from a link: picks the challenge, shows the teacher's message and optionally starts from an empty flowchart. */
+function taskApply(task) {
+  if (!task || typeof task != "object") return;
+  const challengeIndex = Math.max(-1, Math.min(40, Math.floor(+task.gi) || 0)),
+    message = String(task.msg || "").slice(0, 200);
+  currentTask = { gi: challengeIndex, msg: message };
   TASKS[flow.m] = currentTask;
-  const n = (MAIN_CHALLENGES[flow.m] || []).length;
+  const mainCount = (MAIN_CHALLENGES[flow.m] || []).length;
   challengeMimic = flow.m;
-  if (gi >= 0) {
-    challengeTab = gi >= n ? 1 : 0;
-    challengeSelected = gi >= n ? gi - n : gi;
+  if (challengeIndex >= 0) {
+    challengeTab = challengeIndex >= mainCount ? 1 : 0;
+    challengeSelected = challengeIndex >= mainCount ? challengeIndex - mainCount : challengeIndex;
   }
   renderChallenges();
-  setStatus(msg ? "Your teacher set this task: " + msg : "Your teacher set this task.");
+  setStatus(message ? "Your teacher set this task: " + message : "Your teacher set this task.");
 }

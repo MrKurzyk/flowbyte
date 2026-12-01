@@ -1,6 +1,7 @@
 /* FlowByte: Model answers (behind the teacher code) and the Bugs (fix-the-bug) challenges. */
 
 /* ---- teacher model answers (behind a teacher code) ---- */
+/** Model answers for each mimic's challenges (Main, then Bonus). Each answer is [blocks, arrows]: blocks as "id kind settings" (one per row), arrows as "from.port>to" with y for Yes and n for No. "EX" means the mimic's example flowchart. */
 const MODEL_ANSWERS = {
   light: [
     [["s start", "o out Lamp 1", "e end"], "s>o o>e"],
@@ -803,13 +804,17 @@ const MODEL_ANSWERS = {
     ],
   ],
 };
+/** Whether the teacher code has been entered (only until the page is closed). */
 let teacherUnlocked = false;
 const TEACHER_CODE_HASH = 4224957376;
-const hashCode = (t) => {
-  let h = 7;
-  for (const c of String(t).trim().toUpperCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h;
+/** A simple number made from the teacher code, so the code itself is not written in the page. */
+const hashCode = (code) => {
+  let hash = 7;
+  for (const char of String(code).trim().toUpperCase())
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash;
 };
+/** The Bugs challenges: a broken flowchart (b), the fixed one (f), and which Main check (chk) it must pass. */
 const BUG_CHALLENGES = {
   light: [
     {
@@ -1421,56 +1426,60 @@ const BUG_CHALLENGES = {
     },
   ],
 };
-function loadAnswer(gi) {
-  const nn = (MAIN_CHALLENGES[flow.m] || []).length + (BONUS_CHALLENGES[flow.m] || []).length,
-    g = (BUG_CHALLENGES[flow.m] || [])[gi - nn];
-  if (gi >= nn && g) {
-    loadSolution(g.f);
+/** Loads the model answer for a challenge (or the fixed flowchart for a Bug). */
+function loadAnswer(globalIndex) {
+  const mainAndBonus =
+      (MAIN_CHALLENGES[flow.m] || []).length + (BONUS_CHALLENGES[flow.m] || []).length,
+    bug = (BUG_CHALLENGES[flow.m] || [])[globalIndex - mainAndBonus];
+  if (globalIndex >= mainAndBonus && bug) {
+    loadSolution(bug.f);
     return setStatus("Fixed flowchart loaded. Press Undo to get the previous flowchart back.");
   }
-  const a = (MODEL_ANSWERS[flow.m] || [])[gi];
-  if (!a) return setStatus("There’s no model answer for this one.");
-  loadSolution(a);
+  const answer = (MODEL_ANSWERS[flow.m] || [])[globalIndex];
+  if (!answer) return setStatus("There’s no model answer for this one.");
+  loadSolution(answer);
   setStatus("Model answer loaded. Press Undo to get the previous flowchart back.");
 }
-function loadSolution(a) {
-  halt();
+/** Replaces the flowchart with a solution written in the compact answer format, then tidies it. */
+function loadSolution(solution) {
+  stopRun();
   liveOutputs = {};
-  paint();
-  if (a == "EX") {
-    const B = buildExample(flow.m, true);
-    flow.n = B.n;
-    flow.e = B.e;
+  paintMimic();
+  if (solution == "EX") {
+    const example = buildExample(flow.m, true);
+    flow.n = example.n;
+    flow.e = example.e;
   } else {
-    flow.n = a[0].map((x, r) => {
-      const p = x.trim().split(/\s+/),
-        [id, t, ...q] = p,
-        o = { id, t, x: 60, y: 40 + r * 90 };
-      if (t == "start" && q[0]) o.nm = q[0];
-      if (t == "out") {
-        o.o = [];
-        for (let i = 0; i < q.length; i += 2) o.o.push({ a: q[i], v: q[i + 1] == "1" });
+    flow.n = solution[0].map((line, row) => {
+      const parts = line.trim().split(/\s+/),
+        [id, kind, ...settings] = parts,
+        block = { id, t: kind, x: 60, y: 40 + row * 90 };
+      if (kind == "start" && settings[0]) block.nm = settings[0];
+      if (kind == "out") {
+        block.o = [];
+        for (let index = 0; index < settings.length; index += 2)
+          block.o.push({ a: settings[index], v: settings[index + 1] == "1" });
       }
-      if (t == "wait") o.s = +q[0];
-      if (t == "dec") o.i = q[0];
-      if (t == "sub") o.c = q[0];
-      if (t == "cond") {
-        o.t = "dec";
-        const m = q[0].match(/^(\w+)(<=|>=|!=|<|>|=)(-?[\d.]+)$/);
-        o.m = "k";
-        o.cv = m[1];
-        o.co = m[2];
-        o.cx = +m[3];
+      if (kind == "wait") block.s = +settings[0];
+      if (kind == "dec") block.i = settings[0];
+      if (kind == "sub") block.c = settings[0];
+      if (kind == "cond") {
+        block.t = "dec";
+        const match = settings[0].match(/^(\w+)(<=|>=|!=|<|>|=)(-?[\d.]+)$/);
+        block.m = "k";
+        block.cv = match[1];
+        block.co = match[2];
+        block.cx = +match[3];
       }
-      return o;
+      return block;
     });
-    flow.e = a[1]
+    flow.e = solution[1]
       .trim()
       .split(/\s+/)
-      .map((x) => {
-        const [l, t] = x.split(">"),
-          [f, p] = l.split(".");
-        return { f, p: { y: "yes", n: "no" }[p] || "next", t };
+      .map((arrowText) => {
+        const [fromPart, to] = arrowText.split(">"),
+          [from, port] = fromPart.split(".");
+        return { f: from, p: { y: "yes", n: "no" }[port] || "next", t: to };
       });
   }
   flow.cs = {};
@@ -1479,7 +1488,7 @@ function loadSolution(a) {
   pendingArrow = null;
   routeCache.k = "";
   tidy();
-  if (flow.n.some((n) => n.t == "sub" || n.nm)) advOpen(true);
+  if (flow.n.some((block) => block.t == "sub" || block.nm)) setAdvancedOpen(true);
   draw();
   showInspector();
 }

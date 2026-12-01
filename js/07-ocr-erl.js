@@ -1,12 +1,13 @@
 /* FlowByte: OCR Exam Reference Language view of the Python code. */
 
 /* ---- OCR Exam Reference Language view ---- */
+/** Converts a Python program into OCR Exam Reference Language (ERL) text, line by line. */
 function pythonToErl(src) {
   const ast = parsePython(src),
     out = [],
     arrays = new Set(),
     fileVars = new Set(),
-    PR = {
+    PRECEDENCE = {
       or: 1,
       and: 2,
       not: 3,
@@ -20,375 +21,455 @@ function pythonToErl(src) {
       neg: 7,
       "**": 8,
     };
-  const raw = (n) => src.slice(n.s, n.e),
-    q = (s) => JSON.stringify(s),
-    strw = (n) => (n.k == "str" ? E(n) : "str(" + E(n) + ")");
-  const prec = (n) =>
-    n.k == "bool"
-      ? PR[n.op]
-      : n.k == "un"
-        ? n.op == "not"
+  /** The original Python text for a piece of the program, used when there is no ERL version. */
+  const sourceText = (expr) => src.slice(expr.s, expr.e),
+    /** Puts quotes round a string the way ERL writes it. */
+    quote = (text) => JSON.stringify(text),
+    /** Wraps a value in str(...) unless it is already a string, for joining with +. */
+    asString = (expr) => (expr.k == "str" ? emitExpr(expr) : "str(" + emitExpr(expr) + ")");
+  /** How tightly an expression binds, so brackets are only added where they are needed. */
+  const precedence = (expr) =>
+    expr.k == "bool"
+      ? PRECEDENCE[expr.op]
+      : expr.k == "un"
+        ? expr.op == "not"
           ? 3
           : 7
-        : n.k == "cmp"
+        : expr.k == "cmp"
           ? 4
-          : n.k == "bin"
-            ? PR[n.op]
+          : expr.k == "bin"
+            ? PRECEDENCE[expr.op]
             : 9;
-  const P = (n, p) => {
-    const s = E(n);
-    return prec(n) < p ? "(" + s + ")" : s;
+  /** The ERL text for an expression, in brackets if its precedence is lower than minPrecedence. */
+  const bracketed = (expr, minPrecedence) => {
+    const text = emitExpr(expr);
+    return precedence(expr) < minPrecedence ? "(" + text + ")" : text;
   };
-  const isStrLit = (n) =>
-    n.k == "str" ||
-    n.k == "fstr" ||
-    (n.k == "call" &&
-      ((n.f.k == "name" && ["str", "input", "chr"].includes(n.f.id)) ||
-        (n.f.k == "attr" && ["upper", "lower", "left", "right", "substring"].includes(n.f.a)))) ||
-    (n.k == "attr" && ["upper", "lower"].includes(n.a)) ||
-    n.k == "slice";
-  function E(n) {
-    switch (n.k) {
+  /** True if an expression is definitely a string, so it does not need str(...). */
+  const isStringValued = (expr) =>
+    expr.k == "str" ||
+    expr.k == "fstr" ||
+    (expr.k == "call" &&
+      ((expr.f.k == "name" && ["str", "input", "chr"].includes(expr.f.id)) ||
+        (expr.f.k == "attr" &&
+          ["upper", "lower", "left", "right", "substring"].includes(expr.f.a)))) ||
+    (expr.k == "attr" && ["upper", "lower"].includes(expr.a)) ||
+    expr.k == "slice";
+  /** The ERL text for one Python expression. */
+  function emitExpr(expr) {
+    switch (expr.k) {
       case "num":
-        return String(n.v);
+        return String(expr.v);
       case "str":
-        return q(n.v);
+        return quote(expr.v);
       case "const":
-        return n.v === null ? "null" : n.v ? "true" : "false";
+        return expr.v === null ? "null" : expr.v ? "true" : "false";
       case "name":
-        return n.id;
+        return expr.id;
       case "fstr":
-        return n.parts.map((p) => (typeof p == "string" ? q(p) : strw(p.e))).join(" + ") || '""';
+        return (
+          expr.parts
+            .map((part) => (typeof part == "string" ? quote(part) : asString(part.e)))
+            .join(" + ") || '""'
+        );
       case "bool":
-        return P(n.l, PR[n.op]) + (n.op == "and" ? " AND " : " OR ") + P(n.r, PR[n.op] + 1);
+        return (
+          bracketed(expr.l, PRECEDENCE[expr.op]) +
+          (expr.op == "and" ? " AND " : " OR ") +
+          bracketed(expr.r, PRECEDENCE[expr.op] + 1)
+        );
       case "un":
-        return n.op == "not" ? "NOT " + P(n.x, 3) : n.op + P(n.x, 7);
+        return expr.op == "not" ? "NOT " + bracketed(expr.x, 3) : expr.op + bracketed(expr.x, 7);
       case "cmp":
-        return n.es
+        return expr.es
           .map(
-            (x, i) =>
-              (i
-                ? " " + ({ in: "in", "not in": "not in" }[n.ops[i - 1]] || n.ops[i - 1]) + " "
-                : "") + P(x, 5),
+            (item, index) =>
+              (index
+                ? " " +
+                  ({ in: "in", "not in": "not in" }[expr.ops[index - 1]] || expr.ops[index - 1]) +
+                  " "
+                : "") + bracketed(item, 5),
           )
           .join("");
       case "bin": {
-        if (n.op == "%" && isStrLit(n.l)) return raw(n);
-        const op = { "//": "DIV", "%": "MOD", "**": "^" }[n.op] || n.op,
-          p = PR[n.op];
-        return P(n.l, p) + " " + op + " " + P(n.r, n.op == "**" ? p : p + 1);
+        if (expr.op == "%" && isStringValued(expr.l)) return sourceText(expr);
+        const erlOp = { "//": "DIV", "%": "MOD", "**": "^" }[expr.op] || expr.op,
+          opPrecedence = PRECEDENCE[expr.op];
+        return (
+          bracketed(expr.l, opPrecedence) +
+          " " +
+          erlOp +
+          " " +
+          bracketed(expr.r, expr.op == "**" ? opPrecedence : opPrecedence + 1)
+        );
       }
       case "list":
-        return "[" + n.a.map(E).join(", ") + "]";
+        return "[" + expr.a.map(emitExpr).join(", ") + "]";
       case "tuple":
-        return n.a.map(E).join(", ");
+        return expr.a.map(emitExpr).join(", ");
       case "index":
-        return E(n.o) + "[" + E(n.i) + "]";
+        return emitExpr(expr.o) + "[" + emitExpr(expr.i) + "]";
       case "slice":
-        if (!n.st) {
-          const o = E(n.o);
-          if (!n.lo && n.hi) return o + ".left(" + E(n.hi) + ")";
-          if (n.lo && !n.hi && n.lo.k == "un" && n.lo.op == "-")
-            return o + ".right(" + E(n.lo.x) + ")";
-          if (n.lo && n.hi)
+        if (!expr.st) {
+          const target = emitExpr(expr.o);
+          if (!expr.lo && expr.hi) return target + ".left(" + emitExpr(expr.hi) + ")";
+          if (expr.lo && !expr.hi && expr.lo.k == "un" && expr.lo.op == "-")
+            return target + ".right(" + emitExpr(expr.lo.x) + ")";
+          if (expr.lo && expr.hi)
             return (
-              o +
+              target +
               ".substring(" +
-              E(n.lo) +
+              emitExpr(expr.lo) +
               ", " +
-              (n.lo.k == "num" && n.hi.k == "num"
-                ? n.hi.v - n.lo.v
-                : P(n.hi, 5) + " - " + P(n.lo, 6)) +
+              (expr.lo.k == "num" && expr.hi.k == "num"
+                ? expr.hi.v - expr.lo.v
+                : bracketed(expr.hi, 5) + " - " + bracketed(expr.lo, 6)) +
               ")"
             );
         }
-        return raw(n);
+        return sourceText(expr);
       case "attr":
-        return E(n.o) + "." + n.a;
+        return emitExpr(expr.o) + "." + expr.a;
       case "call":
-        return call(n);
+        return emitCall(expr);
       default:
-        return raw(n);
+        return sourceText(expr);
     }
   }
-  function call(n) {
-    const f = n.f,
-      a = n.args;
-    if (f.k == "name") {
-      const nm = f.id;
-      if (nm == "randint" && a.length == 2) return "random(" + a.map(E).join(", ") + ")";
-      if (nm == "choice" && a.length == 1)
-        return E(a[0]) + "[random(0, " + E(a[0]) + ".length - 1)]";
-      if (nm == "len" && a.length == 1) return E(a[0]) + ".length";
-      if (nm == "ord") return "ASC(" + a.map(E).join(", ") + ")";
-      if (nm == "chr") return "CHR(" + a.map(E).join(", ") + ")";
-      if (nm == "float") return "float(" + a.map(E).join(", ") + ")";
-      if (nm == "print") {
-        if (!a.length) return 'print("")';
+  /** The ERL text for a function or method call, e.g. len(x) becomes x.length. */
+  function emitCall(expr) {
+    const callee = expr.f,
+      args = expr.args;
+    if (callee.k == "name") {
+      const fnName = callee.id;
+      if (fnName == "randint" && args.length == 2)
+        return "random(" + args.map(emitExpr).join(", ") + ")";
+      if (fnName == "choice" && args.length == 1)
+        return emitExpr(args[0]) + "[random(0, " + emitExpr(args[0]) + ".length - 1)]";
+      if (fnName == "len" && args.length == 1) return emitExpr(args[0]) + ".length";
+      if (fnName == "ord") return "ASC(" + args.map(emitExpr).join(", ") + ")";
+      if (fnName == "chr") return "CHR(" + args.map(emitExpr).join(", ") + ")";
+      if (fnName == "float") return "float(" + args.map(emitExpr).join(", ") + ")";
+      if (fnName == "print") {
+        if (!args.length) return 'print("")';
         return (
           "print(" +
-          a.map((x, i) => (a.length > 1 && !isStrLit(x) ? strw(x) : E(x))).join(' + " " + ') +
+          args
+            .map((arg, index) =>
+              args.length > 1 && !isStringValued(arg) ? asString(arg) : emitExpr(arg),
+            )
+            .join(' + " " + ') +
           ")"
         );
       }
-      return nm + "(" + a.map(E).join(", ") + ")";
+      return fnName + "(" + args.map(emitExpr).join(", ") + ")";
     }
-    if (f.k == "attr") {
-      const o = E(f.o);
-      if (f.o.k == "name" && f.o.id == "random" && f.a == "randint")
-        return "random(" + a.map(E).join(", ") + ")";
-      if (f.o.k == "name" && f.o.id == "random" && f.a == "choice" && a.length == 1)
-        return E(a[0]) + "[random(0, " + E(a[0]) + ".length - 1)]";
-      if (["upper", "lower"].includes(f.a) && !a.length) return o + "." + f.a;
-      if (f.o.k == "name" && fileVars.has(f.o.id)) {
-        if (f.a == "readline") return o + ".readLine()";
-        if (f.a == "write" && a.length == 1) {
-          const x = a[0];
-          let w = E(x);
-          if (x.k == "str" && x.v.endsWith("\n")) w = q(x.v.slice(0, -1));
-          else if (x.k == "bin" && x.op == "+" && x.r.k == "str" && x.r.v == "\n") w = E(x.l);
-          return o + ".writeLine(" + w + ")";
+    if (callee.k == "attr") {
+      const target = emitExpr(callee.o);
+      if (callee.o.k == "name" && callee.o.id == "random" && callee.a == "randint")
+        return "random(" + args.map(emitExpr).join(", ") + ")";
+      if (
+        callee.o.k == "name" &&
+        callee.o.id == "random" &&
+        callee.a == "choice" &&
+        args.length == 1
+      )
+        return emitExpr(args[0]) + "[random(0, " + emitExpr(args[0]) + ".length - 1)]";
+      if (["upper", "lower"].includes(callee.a) && !args.length) return target + "." + callee.a;
+      if (callee.o.k == "name" && fileVars.has(callee.o.id)) {
+        if (callee.a == "readline") return target + ".readLine()";
+        if (callee.a == "write" && args.length == 1) {
+          const textArg = args[0];
+          let written = emitExpr(textArg);
+          if (textArg.k == "str" && textArg.v.endsWith("\n"))
+            written = quote(textArg.v.slice(0, -1));
+          else if (
+            textArg.k == "bin" &&
+            textArg.op == "+" &&
+            textArg.r.k == "str" &&
+            textArg.r.v == "\n"
+          )
+            written = emitExpr(textArg.l);
+          return target + ".writeLine(" + written + ")";
         }
       }
-      return o + "." + f.a + "(" + a.map(E).join(", ") + ")";
+      return target + "." + callee.a + "(" + args.map(emitExpr).join(", ") + ")";
     }
-    return raw(n);
+    return sourceText(expr);
   }
-  const hasRet = (b) =>
-    b.some(
-      (s) =>
-        (s.k == "return" && s.value) ||
-        (s.body && hasRet(s.body)) ||
-        (s.orelse && hasRet(s.orelse)),
+  /** True if a function body returns a value, so it becomes an ERL function rather than a procedure. */
+  const returnsValue = (body) =>
+    body.some(
+      (stmt) =>
+        (stmt.k == "return" && stmt.value) ||
+        (stmt.body && returnsValue(stmt.body)) ||
+        (stmt.orelse && returnsValue(stmt.orelse)),
     );
-  function B(body, ind) {
-    body.forEach((s) => S1(s, ind));
+  /** Adds the ERL lines for a list of statements at the given indent. */
+  function emitBlock(body, indent) {
+    body.forEach((stmt) => emitStatement(stmt, indent));
   }
-  function L(ind, t) {
-    out.push("    ".repeat(ind) + t);
+  /** Adds one line of ERL at the given indent. */
+  function emitLine(indent, line) {
+    out.push("    ".repeat(indent) + line);
   }
-  function S1(s, ind) {
-    switch (s.k) {
+  /** Adds the ERL lines for one Python statement. */
+  function emitStatement(stmt, indent) {
+    switch (stmt.k) {
       case "import":
       case "global":
       case "pass":
         return;
       case "expr":
-        return s.value.k == "str" ? L(ind, "// " + s.value.v.split("\n")[0]) : L(ind, E(s.value));
+        return stmt.value.k == "str"
+          ? emitLine(indent, "// " + stmt.value.v.split("\n")[0])
+          : emitLine(indent, emitExpr(stmt.value));
       case "assign": {
-        const v = s.value;
+        const value = stmt.value;
         if (
-          s.targets.length == 1 &&
-          s.targets[0].k == "name" &&
-          v.k == "call" &&
-          v.f.k == "name" &&
-          v.f.id == "open"
+          stmt.targets.length == 1 &&
+          stmt.targets[0].k == "name" &&
+          value.k == "call" &&
+          value.f.k == "name" &&
+          value.f.id == "open"
         ) {
-          const fv = s.targets[0].id;
-          fileVars.add(fv);
-          const md = v.args[1] && v.args[1].k == "str" ? v.args[1].v : "r";
-          if (md[0] == "w") L(ind, "newFile(" + E(v.args[0]) + ")");
-          return L(ind, fv + " = open(" + E(v.args[0]) + ")");
+          const fileVar = stmt.targets[0].id;
+          fileVars.add(fileVar);
+          const fileMode = value.args[1] && value.args[1].k == "str" ? value.args[1].v : "r";
+          if (fileMode[0] == "w") emitLine(indent, "newFile(" + emitExpr(value.args[0]) + ")");
+          return emitLine(indent, fileVar + " = open(" + emitExpr(value.args[0]) + ")");
         }
-        s.targets.forEach((t) => {
-          if (t.k == "name" && v.k == "list" && !arrays.has(t.id)) {
-            arrays.add(t.id);
-            L(ind, "array " + t.id + "[" + v.a.length + "]");
+        stmt.targets.forEach((target) => {
+          if (target.k == "name" && value.k == "list" && !arrays.has(target.id)) {
+            arrays.add(target.id);
+            emitLine(indent, "array " + target.id + "[" + value.a.length + "]");
           }
         });
         if (
-          s.targets.length == 1 &&
-          s.targets[0].k == "tuple" &&
-          v.k == "tuple" &&
-          s.targets[0].a.length == v.a.length
+          stmt.targets.length == 1 &&
+          stmt.targets[0].k == "tuple" &&
+          value.k == "tuple" &&
+          stmt.targets[0].a.length == value.a.length
         ) {
-          const ts = s.targets[0].a,
-            used = JSON.stringify(v);
-          if (ts.some((t) => t.k == "name" && used.includes('"id":"' + t.id + '"'))) {
-            v.a.forEach((x, i) => L(ind, "temp" + (v.a.length > 1 ? i + 1 : "") + " = " + E(x)));
-            ts.forEach((t, i) => L(ind, E(t) + " = temp" + (v.a.length > 1 ? i + 1 : "")));
-          } else ts.forEach((t, i) => L(ind, E(t) + " = " + E(v.a[i])));
+          const targets = stmt.targets[0].a,
+            used = JSON.stringify(value);
+          if (
+            targets.some(
+              (target) => target.k == "name" && used.includes('"id":"' + target.id + '"'),
+            )
+          ) {
+            value.a.forEach((item, index) =>
+              emitLine(
+                indent,
+                "temp" + (value.a.length > 1 ? index + 1 : "") + " = " + emitExpr(item),
+              ),
+            );
+            targets.forEach((target, index) =>
+              emitLine(
+                indent,
+                emitExpr(target) + " = temp" + (value.a.length > 1 ? index + 1 : ""),
+              ),
+            );
+          } else
+            targets.forEach((target, index) =>
+              emitLine(indent, emitExpr(target) + " = " + emitExpr(value.a[index])),
+            );
           return;
         }
-        return L(ind, s.targets.map(E).join(" = ") + " = " + E(v));
+        return emitLine(indent, stmt.targets.map(emitExpr).join(" = ") + " = " + emitExpr(value));
       }
       case "aug":
-        return L(
-          ind,
-          E(s.target) +
+        return emitLine(
+          indent,
+          emitExpr(stmt.target) +
             " = " +
-            E(s.target) +
+            emitExpr(stmt.target) +
             " " +
-            ({ "//": "DIV", "%": "MOD", "**": "^" }[s.op] || s.op) +
+            ({ "//": "DIV", "%": "MOD", "**": "^" }[stmt.op] || stmt.op) +
             " " +
-            P(s.value, PR[s.op] + 1),
+            bracketed(stmt.value, PRECEDENCE[stmt.op] + 1),
         );
       case "if": {
-        let c = s,
+        let branch = stmt,
           first = true;
         for (;;) {
-          L(ind, (first ? "if " : "elseif ") + E(c.test) + " then");
-          B(c.body, ind + 1);
+          emitLine(indent, (first ? "if " : "elseif ") + emitExpr(branch.test) + " then");
+          emitBlock(branch.body, indent + 1);
           first = false;
-          if (c.orelse.length == 1 && c.orelse[0].k == "if") {
-            c = c.orelse[0];
+          if (branch.orelse.length == 1 && branch.orelse[0].k == "if") {
+            branch = branch.orelse[0];
             continue;
           }
-          if (c.orelse.length) {
-            L(ind, "else");
-            B(c.orelse, ind + 1);
+          if (branch.orelse.length) {
+            emitLine(indent, "else");
+            emitBlock(branch.orelse, indent + 1);
           }
           break;
         }
-        return L(ind, "endif");
+        return emitLine(indent, "endif");
       }
       case "while":
-        L(ind, "while " + E(s.test));
-        B(s.body, ind + 1);
-        return L(ind, "endwhile");
+        emitLine(indent, "while " + emitExpr(stmt.test));
+        emitBlock(stmt.body, indent + 1);
+        return emitLine(indent, "endwhile");
       case "for": {
-        const v = Array.isArray(s.target) ? s.target.join(", ") : s.target,
-          it = s.iter;
+        const loopVar = Array.isArray(stmt.target) ? stmt.target.join(", ") : stmt.target,
+          iterable = stmt.iter;
         if (
-          it.k == "call" &&
-          it.f.k == "name" &&
-          it.f.id == "range" &&
-          typeof s.target == "string"
+          iterable.k == "call" &&
+          iterable.f.k == "name" &&
+          iterable.f.id == "range" &&
+          typeof stmt.target == "string"
         ) {
-          const a = it.args;
-          let lo = "0",
-            hi,
-            st = null;
-          const minus1 = (x) => (x.k == "num" ? String(x.v - 1) : P(x, 5) + " - 1"),
-            plus1 = (x) => (x.k == "num" ? String(x.v + 1) : P(x, 5) + " + 1");
-          if (a.length == 1) hi = minus1(a[0]);
+          const rangeArgs = iterable.args;
+          let start = "0",
+            finish,
+            step = null;
+          const minus1 = (value) =>
+              value.k == "num" ? String(value.v - 1) : bracketed(value, 5) + " - 1",
+            plus1 = (value) =>
+              value.k == "num" ? String(value.v + 1) : bracketed(value, 5) + " + 1";
+          if (rangeArgs.length == 1) finish = minus1(rangeArgs[0]);
           else {
-            lo = E(a[0]);
-            if (a.length == 3) {
-              st = a[2];
-              const neg = (st.k == "un" && st.op == "-") || (st.k == "num" && st.v < 0);
-              hi = neg ? plus1(a[1]) : minus1(a[1]);
-            } else hi = minus1(a[1]);
+            start = emitExpr(rangeArgs[0]);
+            if (rangeArgs.length == 3) {
+              step = rangeArgs[2];
+              const countsDown =
+                (step.k == "un" && step.op == "-") || (step.k == "num" && step.v < 0);
+              finish = countsDown ? plus1(rangeArgs[1]) : minus1(rangeArgs[1]);
+            } else finish = minus1(rangeArgs[1]);
           }
-          L(ind, "for " + v + " = " + lo + " to " + hi + (st ? " step " + E(st) : ""));
-          B(s.body, ind + 1);
-          return L(ind, "next " + v);
+          emitLine(
+            indent,
+            "for " +
+              loopVar +
+              " = " +
+              start +
+              " to " +
+              finish +
+              (step ? " step " + emitExpr(step) : ""),
+          );
+          emitBlock(stmt.body, indent + 1);
+          return emitLine(indent, "next " + loopVar);
         }
-        if (it.k == "name" && fileVars.has(it.id) && typeof s.target == "string") {
-          L(ind, "while NOT " + it.id + ".endOfFile()");
-          L(ind + 1, s.target + " = " + it.id + ".readLine()");
-          B(s.body, ind + 1);
-          return L(ind, "endwhile");
+        if (iterable.k == "name" && fileVars.has(iterable.id) && typeof stmt.target == "string") {
+          emitLine(indent, "while NOT " + iterable.id + ".endOfFile()");
+          emitLine(indent + 1, stmt.target + " = " + iterable.id + ".readLine()");
+          emitBlock(stmt.body, indent + 1);
+          return emitLine(indent, "endwhile");
         }
-        const ix = "i_" + (typeof s.target == "string" ? s.target : "x");
-        L(ind, "for " + ix + " = 0 to " + P(it, 9) + ".length - 1");
-        L(ind + 1, v + " = " + P(it, 9) + "[" + ix + "]");
-        B(s.body, ind + 1);
-        return L(ind, "next " + ix);
+        const indexVar = "i_" + (typeof stmt.target == "string" ? stmt.target : "x");
+        emitLine(indent, "for " + indexVar + " = 0 to " + bracketed(iterable, 9) + ".length - 1");
+        emitLine(indent + 1, loopVar + " = " + bracketed(iterable, 9) + "[" + indexVar + "]");
+        emitBlock(stmt.body, indent + 1);
+        return emitLine(indent, "next " + indexVar);
       }
       case "def": {
-        const fn = hasRet(s.body);
-        L(
-          ind,
-          (fn ? "function " : "procedure ") +
-            s.name +
+        const isFunction = returnsValue(stmt.body);
+        emitLine(
+          indent,
+          (isFunction ? "function " : "procedure ") +
+            stmt.name +
             "(" +
-            s.params.map((p) => p.n).join(", ") +
+            stmt.params.map((param) => param.n).join(", ") +
             ")" +
-            (s.params.some((p) => p.d)
+            (stmt.params.some((param) => param.d)
               ? "   // default values: " +
-                s.params
-                  .filter((p) => p.d)
-                  .map((p) => p.n + " = " + E(p.d))
+                stmt.params
+                  .filter((param) => param.d)
+                  .map((param) => param.n + " = " + emitExpr(param.d))
                   .join(", ")
               : ""),
         );
-        B(s.body, ind + 1);
-        L(ind, fn ? "endfunction" : "endprocedure");
+        emitBlock(stmt.body, indent + 1);
+        emitLine(indent, isFunction ? "endfunction" : "endprocedure");
         return out.push("");
       }
       case "return":
-        return L(ind, "return" + (s.value ? " " + E(s.value) : ""));
+        return emitLine(indent, "return" + (stmt.value ? " " + emitExpr(stmt.value) : ""));
       case "break":
-        return L(ind, "break");
+        return emitLine(indent, "break");
       case "continue":
-        return L(ind, "continue");
+        return emitLine(indent, "continue");
       case "del":
-        return L(ind, "// delete " + s.ts.map(E).join(", "));
+        return emitLine(indent, "// delete " + stmt.ts.map(emitExpr).join(", "));
       default:
-        return L(ind, raw(s));
+        return emitLine(indent, sourceText(stmt));
     }
   }
-  B(ast.body, 0);
+  emitBlock(ast.body, 0);
   while (out.length && out[out.length - 1] === "") out.pop();
   return out.join("\n");
 }
-function highlightErl(t) {
-  const KW =
+/** Adds syntax colours to ERL text for display. */
+function highlightErl(erlText) {
+  const ERL_KEYWORDS =
     /^(if|then|elseif|else|endif|while|endwhile|for|to|step|next|do|until|function|endfunction|procedure|endprocedure|return|array|global|const|AND|OR|NOT|MOD|DIV|switch|case|default|endswitch|break|continue)$/;
-  return t
+  return erlText
     .split("\n")
-    .map((l) => {
-      const ci = l.indexOf("//");
-      let code = l,
-        cm = "";
-      if (ci >= 0 && !/"[^"]*\/\/[^"]*"/.test(l)) {
-        code = l.slice(0, ci);
-        cm = l.slice(ci);
+    .map((line) => {
+      const commentAt = line.indexOf("//");
+      let code = line,
+        comment = "";
+      if (commentAt >= 0 && !/"[^"]*\/\/[^"]*"/.test(line)) {
+        code = line.slice(0, commentAt);
+        comment = line.slice(commentAt);
       }
       return (
         code.replace(
           /("(?:\\.|[^"\\])*")|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([^"\w]+)/g,
-          (m, s, n, w, o) =>
-            s
-              ? `<span class="hs">${escapeHtml(s)}</span>`
-              : n
-                ? `<span class="hn">${n}</span>`
-                : w
-                  ? KW.test(w)
-                    ? `<span class="hk">${w}</span>`
-                    : /^(true|false|null)$/.test(w)
-                      ? `<span class="hb">${w}</span>`
+          (match, str, num, word, other) =>
+            str
+              ? `<span class="hs">${escapeHtml(str)}</span>`
+              : num
+                ? `<span class="hn">${num}</span>`
+                : word
+                  ? ERL_KEYWORDS.test(word)
+                    ? `<span class="hk">${word}</span>`
+                    : /^(true|false|null)$/.test(word)
+                      ? `<span class="hb">${word}</span>`
                       : /^(print|input|str|int|float|bool|random|ASC|CHR|open|newFile|readLine|writeLine|endOfFile|close|length|upper|lower|substring|left|right)$/.test(
-                            w,
+                            word,
                           )
-                        ? `<span class="hf">${w}</span>`
-                        : w
-                  : escapeHtml(o),
-        ) + (cm ? `<span class="hc">${escapeHtml(cm)}</span>` : "")
+                        ? `<span class="hf">${word}</span>`
+                        : word
+                  : escapeHtml(other),
+        ) + (comment ? `<span class="hc">${escapeHtml(comment)}</span>` : "")
       );
     })
     .join("\n");
 }
 let erlVisible = false;
-function erlShow(on) {
-  erlVisible = on;
-  $("#cbox").classList.toggle("erl", on);
+/** Shows the ERL view (visible = true) or the Python code (visible = false). */
+function showErl(visible) {
+  erlVisible = visible;
+  $("#cbox").classList.toggle("erl", visible);
   [
-    ["#vpy", !on],
-    ["#verl", on],
-  ].forEach(([q, a]) => {
-    $(q).classList.toggle("on", a);
-    $(q).setAttribute("aria-pressed", a);
+    ["#vpy", !visible],
+    ["#verl", visible],
+  ].forEach(([selector, active]) => {
+    $(selector).classList.toggle("on", active);
+    $(selector).setAttribute("aria-pressed", active);
   });
-  if (on) erlUpd();
+  if (visible) updateErl();
 }
-function erlUpd() {
+/** Updates the ERL view from the current Python code, if it is showing. */
+function updateErl() {
   if (!erlVisible) return;
   const src = $("#code").value;
-  let t;
+  let erlText;
   try {
-    t = src.trim()
+    erlText = src.trim()
       ? pythonToErl(src)
       : "// Write some Python (or build a flowchart and press Flowchart → Code) to see it in OCR Exam Reference Language.";
-  } catch (e) {
-    t =
+  } catch (error) {
+    erlText =
       "// The Python has a problem, so it can’t be shown as pseudocode yet:\n// " +
-      (e.message || e) +
-      (e.ln ? " (line " + e.ln + ")" : "");
+      (error.message || error) +
+      (error.ln ? " (line " + error.ln + ")" : "");
   }
-  $("#erlv").innerHTML = highlightErl(t);
+  $("#erlv").innerHTML = highlightErl(erlText);
 }
 
-$("#vpy").onclick = () => erlShow(false);
-$("#verl").onclick = () => erlShow(true);
+$("#vpy").onclick = () => showErl(false);
+$("#verl").onclick = () => showErl(true);

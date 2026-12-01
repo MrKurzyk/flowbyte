@@ -1,6 +1,7 @@
 /* FlowByte: GCSE exam-style practice questions and their marking. */
 
 /* ---- GCSE exam-style practice ---- */
+/** The GCSE practice questions. k is the kind (pred = predict the output, trace = trace table, write, fill = fill the gap, error = find the error), v says whether it is shown as code or a flowchart, q is the question, c is the correct code, and in/tests are the inputs to try. */
 const PRACTICE_QUESTIONS = [
   {
     k: "pred",
@@ -365,86 +366,95 @@ const PRACTICE_QUESTIONS = [
     t: "2D lists",
   },
 ];
+/** The open practice question, its correct run, and any files it uses. */
 let practiceIndex = -1,
   practiceResult = null,
   practiceFiles = null;
-const gapCode = (Q, line) => {
-  const L = Q.c.split("\n");
-  L[Q.gap - 1] = L[Q.gap - 1].match(/^\s*/)[0] + line;
-  return L.join("\n");
+/** The question's code with the gap line replaced by the given line. */
+const gapCode = (question, line) => {
+  const lines = question.c.split("\n");
+  lines[question.gap - 1] = lines[question.gap - 1].match(/^\s*/)[0] + line;
+  return lines.join("\n");
 };
-function pracRun(src, inputs, mode) {
-  const sENV = pyEnv,
-    sTR = traceTable,
-    sG = gcseRun,
-    sF = FILES;
-  FILES = JSON.parse(JSON.stringify(practiceFiles || sF));
+/** Runs a Python program quietly with the given inputs and returns its output lines and trace table. Used to mark practice answers. */
+function runPracticeProgram(src, inputs, mode) {
+  const savedEnv = pyEnv,
+    savedTrace = traceTable,
+    savedRun = gcseRun,
+    savedFiles = FILES;
+  FILES = JSON.parse(JSON.stringify(practiceFiles || savedFiles));
   traceTable = { cols: [], rows: [] };
-  const outs = [];
+  const printed = [];
   try {
-    const P = parsePython(src),
-      charts = codeToCharts(P, src).charts;
+    const parsed = parsePython(src),
+      charts = codeToCharts(parsed, src).charts;
     makePyEnv(charts, mode || "code");
-    pyEnv.out = (t) => {
-      outs.push(t);
-      traceAdd("OUTPUT", t.replace(/\n$/, ""));
+    pyEnv.out = (text) => {
+      printed.push(text);
+      traceAdd("OUTPUT", text.replace(/\n$/, ""));
     };
     gcseRun = { ln: 0 };
-    const it = runChart("Main", []),
-      ins = [...(inputs || [])];
-    let pend,
+    const stepper = runChart("Main", []),
+      answers = [...(inputs || [])];
+    let answer,
       steps = 0;
     for (;;) {
-      const r = it.next(pend);
-      pend = undefined;
-      if (r.done) break;
-      const v = r.value;
-      if (v.input !== undefined) {
-        const x = ins.shift();
-        if (x === undefined) throw Error("needs more input");
-        pend = x;
+      const step = stepper.next(answer);
+      answer = undefined;
+      if (step.done) break;
+      const event = step.value;
+      if (event.input !== undefined) {
+        const typed = answers.shift();
+        if (typed === undefined) throw Error("needs more input");
+        answer = typed;
         continue;
       }
-      gcseRun.ln = v.ln || 0;
+      gcseRun.ln = event.ln || 0;
       if (++steps > 200000) throw Error("ran too long");
     }
-    return { lines: outs.join("").replace(/\n$/, "").split("\n"), tr: traceTable, files: FILES };
+    return { lines: printed.join("").replace(/\n$/, "").split("\n"), tr: traceTable, files: FILES };
   } finally {
-    pyEnv = sENV;
-    traceTable = sTR;
-    gcseRun = sG;
-    FILES = sF;
+    pyEnv = savedEnv;
+    traceTable = savedTrace;
+    gcseRun = savedRun;
+    FILES = savedFiles;
   }
 }
-const normaliseAnswer = (s) => {
-  s = String(s == null ? "" : s)
+/** Tidies an answer for comparing: trims it, removes quotes and writes numbers the same way. */
+const normaliseAnswer = (answer) => {
+  answer = String(answer == null ? "" : answer)
     .trim()
     .replace(/^(["'])(.*)\1$/, "$2");
-  return /^-?\d+(\.\d+)?$/.test(s) ? String(+s) : s;
+  return /^-?\d+(\.\d+)?$/.test(answer) ? String(+answer) : answer;
 };
-function pracOpen(i) {
+/** Opens practice question number i: shows its code or flowchart and the answer form. */
+function openPractice(number) {
   if (!isGcse) return;
   gcseStop();
-  practiceIndex = (i + PRACTICE_QUESTIONS.length) % PRACTICE_QUESTIONS.length;
-  const Q = PRACTICE_QUESTIONS[practiceIndex];
-  practiceFiles = Q.files || null;
-  if (Q.files) {
-    FILES = JSON.parse(JSON.stringify(Q.files));
-    filesUI();
+  practiceIndex = (number + PRACTICE_QUESTIONS.length) % PRACTICE_QUESTIONS.length;
+  const question = PRACTICE_QUESTIONS[practiceIndex];
+  practiceFiles = question.files || null;
+  if (question.files) {
+    FILES = JSON.parse(JSON.stringify(question.files));
+    renderFilesBox();
   }
-  practiceResult = ["write", "fill", "error"].includes(Q.k)
+  practiceResult = ["write", "fill", "error"].includes(question.k)
     ? null
-    : pracRun(Q.c, Q.in, Q.v == "chart" ? "chart" : "code");
+    : runPracticeProgram(question.c, question.in, question.v == "chart" ? "chart" : "code");
   const show =
-    Q.k == "error" ? Q.b : Q.k == "fill" ? gapCode(Q, "# (the missing line goes here)") : Q.c;
+    question.k == "error"
+      ? question.b
+      : question.k == "fill"
+        ? gapCode(question, "# (the missing line goes here)")
+        : question.c;
   $("#code").value = show;
   editorSync();
   let drew = false;
-  if (Q.k != "fill")
+  if (question.k != "fill")
     try {
       codeToCanvas(show, parsePython(show));
       drew = true;
-    } catch (e) {}
+    } catch (error) {}
   if (!drew) {
     flow.n = [{ id: "s", t: "gT", tx: "Start", x: 30, y: 40 }];
     flow.e = [];
@@ -452,47 +462,49 @@ function pracOpen(i) {
     routeCache.k = "";
     draw();
   }
-  if (Q.k == "write") {
+  if (question.k == "write") {
     $("#code").value = "";
     editorSync();
   }
-  erlShow(false);
+  showErl(false);
   $("#con").textContent = "";
   traceTable = { cols: [], rows: [] };
   traceRender();
   document.body.classList.add("prac");
   $("#prb").classList.add("pri");
-  document.body.classList.toggle("pflow", Q.v == "chart" && Q.k != "write");
-  document.body.classList.toggle("prev", ["write", "fill", "error"].includes(Q.k));
+  document.body.classList.toggle("pflow", question.v == "chart" && question.k != "write");
+  document.body.classList.toggle("prev", ["write", "fill", "error"].includes(question.k));
   $("#pbox").hidden = false;
-  pracUI();
+  renderPractice();
   setStatus("Practice question " + (practiceIndex + 1) + " of " + PRACTICE_QUESTIONS.length + ".");
 }
-function pracClose() {
+/** Closes the practice panel. */
+function closePractice() {
   document.body.classList.remove("prac", "pflow", "prev");
   $("#prb").classList.remove("pri");
   $("#pbox").hidden = true;
   practiceIndex = -1;
   setStatus("Practice closed.");
 }
-function pracUI() {
-  const Q = PRACTICE_QUESTIONS[practiceIndex],
-    R = practiceResult;
-  let h = `<select id="psel" aria-label="Choose a question">${PRACTICE_QUESTIONS.map((q, i) => `<option value="${i}"${i == practiceIndex ? " selected" : ""}>${i + 1}. ${{ pred: "Predict", trace: "Trace", write: "Write", fill: "Fill the gap", error: "Find the error" }[q.k]}: ${escapeHtml(q.t || "")}</option>`).join("")}</select><p class="pq"><b>Q${practiceIndex + 1}.</b> ${escapeHtml(Q.q)}${Q.k == "write" ? " <span class='mut'>The flowchart shows one way to do it. Write your Python in the Python box, run it to test it, then press Check.</span>" : Q.v == "code" && !["fill", "error"].includes(Q.k) ? " <span class='mut'>(The program is in the Python box.)</span>" : ""}</p>`;
-  if (Q.k == "write") {
-  } else if (Q.k == "fill") {
-    const L = Q.c.replace(/\n$/, "").split("\n");
-    h += `<pre class="pcode">${L.map((l, i) => (i == Q.gap - 1 ? `<span class="ln">${i + 1}</span>${escapeHtml(l.match(/^\s*/)[0])}<input id="pgap" spellcheck="false" autocomplete="off" aria-label="Missing line ${i + 1}" placeholder="type the missing line">` : `<span class="ln">${i + 1}</span>${highlightPython(l).replace(/\n+$/, "")}`)).join("\n")}</pre>`;
-  } else if (Q.k == "error") {
-    h += `<div class="perr"><label>Line <input id="pline" type="number" min="1" inputmode="numeric" aria-label="Line number with the mistake"></label><label class="grow">Corrected line <input id="pfix" spellcheck="false" autocomplete="off" aria-label="Corrected line"></label></div><p class="mut" style="margin:0;font-size:12.5px">The program is in the Python box. You can run it to see what goes wrong.</p>`;
-  } else if (Q.k == "pred")
-    h += `<textarea id="pans" rows="4" spellcheck="false" placeholder="Type the output here, one line per line" aria-label="Your predicted output"></textarea>`;
+/** Draws the practice panel for the current question: the answer box, gap, error form or trace table. */
+function renderPractice() {
+  const question = PRACTICE_QUESTIONS[practiceIndex],
+    result = practiceResult;
+  let html = `<select id="psel" aria-label="Choose a question">${PRACTICE_QUESTIONS.map((item, index) => `<option value="${index}"${index == practiceIndex ? " selected" : ""}>${index + 1}. ${{ pred: "Predict", trace: "Trace", write: "Write", fill: "Fill the gap", error: "Find the error" }[item.k]}: ${escapeHtml(item.t || "")}</option>`).join("")}</select><p class="pq"><b>Q${practiceIndex + 1}.</b> ${escapeHtml(question.q)}${question.k == "write" ? " <span class='mut'>The flowchart shows one way to do it. Write your Python in the Python box, run it to test it, then press Check.</span>" : question.v == "code" && !["fill", "error"].includes(question.k) ? " <span class='mut'>(The program is in the Python box.)</span>" : ""}</p>`;
+  if (question.k == "write") {
+  } else if (question.k == "fill") {
+    const lines = question.c.replace(/\n$/, "").split("\n");
+    html += `<pre class="pcode">${lines.map((line, index) => (index == question.gap - 1 ? `<span class="ln">${index + 1}</span>${escapeHtml(line.match(/^\s*/)[0])}<input id="pgap" spellcheck="false" autocomplete="off" aria-label="Missing line ${index + 1}" placeholder="type the missing line">` : `<span class="ln">${index + 1}</span>${highlightPython(line).replace(/\n+$/, "")}`)).join("\n")}</pre>`;
+  } else if (question.k == "error") {
+    html += `<div class="perr"><label>Line <input id="pline" type="number" min="1" inputmode="numeric" aria-label="Line number with the mistake"></label><label class="grow">Corrected line <input id="pfix" spellcheck="false" autocomplete="off" aria-label="Corrected line"></label></div><p class="mut" style="margin:0;font-size:12.5px">The program is in the Python box. You can run it to see what goes wrong.</p>`;
+  } else if (question.k == "pred")
+    html += `<textarea id="pans" rows="4" spellcheck="false" placeholder="Type the output here, one line per line" aria-label="Your predicted output"></textarea>`;
   else {
-    const cols = [...R.tr.cols, "OUTPUT"];
-    h += `<div class="ptw"><table class="pt"><thead><tr>${cols.map((c) => `<th>${escapeHtml(c == "OUTPUT" ? "Output" : c)}</th>`).join("")}</tr></thead><tbody>${Array.from({ length: Math.max(R.tr.rows.length + 2, 4) }, (r, ri) => `<tr>${cols.map((c, ci) => `<td><input data-r="${ri}" data-c="${ci}" aria-label="${escapeHtml(c)} row ${ri + 1}" autocomplete="off"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    const cols = [...result.tr.cols, "OUTPUT"];
+    html += `<div class="ptw"><table class="pt"><thead><tr>${cols.map((column) => `<th>${escapeHtml(column == "OUTPUT" ? "Output" : column)}</th>`).join("")}</tr></thead><tbody>${Array.from({ length: Math.max(result.tr.rows.length + 2, 4) }, (row, rowIndex) => `<tr>${cols.map((heading, columnIndex) => `<td><input data-r="${rowIndex}" data-c="${columnIndex}" aria-label="${escapeHtml(heading)} row ${rowIndex + 1}" autocomplete="off"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
-  h += `<p id="pres" class="pres" hidden></p><div class="pf"><button class="pri" id="pchk">Check</button><button id="pshow">Show answer</button><span class="sp"></span><button id="pprev" aria-label="Previous question">←</button><button id="pnext">Next →</button></div>`;
-  $("#pbody").innerHTML = h;
+  html += `<p id="pres" class="pres" hidden></p><div class="pf"><button class="pri" id="pchk">Check</button><button id="pshow">Show answer</button><span class="sp"></span><button id="pprev" aria-label="Previous question">←</button><button id="pnext">Next →</button></div>`;
+  $("#pbody").innerHTML = html;
   $("#ptit").textContent =
     "Practice " +
     (practiceIndex + 1) +
@@ -505,43 +517,47 @@ function pracUI() {
       write: "Write the code",
       fill: "Fill the gap",
       error: "Find the error",
-    }[Q.k];
-  $("#psel").onchange = (e) => pracOpen(+e.target.value);
-  $("#pchk").onclick = pracCheck;
-  $("#pshow").onclick = pracShow;
-  $("#pprev").onclick = () => pracOpen(practiceIndex - 1);
-  $("#pnext").onclick = () => pracOpen(practiceIndex + 1);
+    }[question.k];
+  $("#psel").onchange = (event) => openPractice(+event.target.value);
+  $("#pchk").onclick = checkPractice;
+  $("#pshow").onclick = showPracticeAnswer;
+  $("#pprev").onclick = () => openPractice(practiceIndex - 1);
+  $("#pnext").onclick = () => openPractice(practiceIndex + 1);
 }
-function pracSay(ok, m) {
-  const r = $("#pres");
-  r.hidden = false;
-  r.className = "pres " + (ok ? "ok" : "no");
-  r.textContent = m;
+/** Shows a marking message (ok = true for a tick). */
+function showPracticeResult(ok, message) {
+  const resultBox = $("#pres");
+  resultBox.hidden = false;
+  resultBox.className = "pres " + (ok ? "ok" : "no");
+  resultBox.textContent = message;
   if (ok) document.body.classList.add("prev");
 }
-function runPracticeTests(Q, src) {
-  for (const t of Q.tests) {
-    const want = pracRun(Q.c, t, "code").lines;
-    let got;
+/** Runs the student's code against each of the question's tests. Returns a message if one fails, or null if they all pass. */
+function runPracticeTests(question, src) {
+  for (const testInputs of question.tests) {
+    const want = runPracticeProgram(question.c, testInputs, "code").lines;
+    let actual;
     try {
-      got = pracRun(src, t, "code").lines;
-    } catch (e) {
-      const m = (e && e.message) || String(e);
+      actual = runPracticeProgram(src, testInputs, "code").lines;
+    } catch (error) {
+      const message = (error && error.message) || String(error);
       return (
         "❌ " +
-        (/more input/.test(m)
+        (/more input/.test(message)
           ? "The program asked for more input than this test gives."
-          : /too long/.test(m)
+          : /too long/.test(message)
             ? "The program ran for too long. Is there a loop that never ends?"
-            : "That gives an error: " + m + (e.ln ? " (line " + e.ln + ")" : ""))
+            : "That gives an error: " + message + (error.ln ? " (line " + error.ln + ")" : ""))
       );
     }
-    if (got.join("\n").trim() !== want.join("\n").trim())
+    if (actual.join("\n").trim() !== want.join("\n").trim())
       return (
         "❌ Not quite. " +
-        (t.length ? "When the user types " + t.join(", then ") + ", the" : "The") +
+        (testInputs.length
+          ? "When the user types " + testInputs.join(", then ") + ", the"
+          : "The") +
         " program prints " +
-        (got.filter((x) => x !== "").length ? "“" + got.join(" / ") + "”" : "nothing") +
+        (actual.filter((line) => line !== "").length ? "“" + actual.join(" / ") + "”" : "nothing") +
         ", but it should print “" +
         want.join(" / ") +
         "”."
@@ -549,169 +565,193 @@ function runPracticeTests(Q, src) {
   }
   return null;
 }
-function pracCheck() {
-  const Q = PRACTICE_QUESTIONS[practiceIndex],
-    R = practiceResult;
-  if (Q.k == "fill") {
-    const v = $("#pgap").value.trim();
-    if (!v) return pracSay(false, "Type the missing line first.");
-    const r = runPracticeTests(Q, gapCode(Q, v));
-    if (r) return pracSay(false, r);
-    $("#code").value = gapCode(Q, v);
+/** Marks the student's answer to the current practice question. */
+function checkPractice() {
+  const question = PRACTICE_QUESTIONS[practiceIndex],
+    result = practiceResult;
+  if (question.k == "fill") {
+    const typed = $("#pgap").value.trim();
+    if (!typed) return showPracticeResult(false, "Type the missing line first.");
+    const problem = runPracticeTests(question, gapCode(question, typed));
+    if (problem) return showPracticeResult(false, problem);
+    $("#code").value = gapCode(question, typed);
     editorSync();
-    return pracSay(
+    return showPracticeResult(
       true,
       "✅ Correct! The program now works. It’s in the Python box if you want to run it.",
     );
   }
-  if (Q.k == "error") {
-    const ln = +$("#pline").value,
-      v = $("#pfix").value.trim();
-    if (!ln || !v) return pracSay(false, "Give the line number and the corrected line.");
-    if (ln != Q.bad)
-      return pracSay(
+  if (question.k == "error") {
+    const lineNo = +$("#pline").value,
+      fix = $("#pfix").value.trim();
+    if (!lineNo || !fix)
+      return showPracticeResult(false, "Give the line number and the corrected line.");
+    if (lineNo != question.bad)
+      return showPracticeResult(
         false,
         "❌ The mistake isn’t on line " +
-          ln +
+          lineNo +
           ". Look again, or run the program to see what happens.",
       );
-    const L = Q.b.split("\n");
-    L[ln - 1] = L[ln - 1].match(/^\s*/)[0] + v;
-    const fixed = L.join("\n"),
-      r = runPracticeTests(Q, fixed);
-    if (r) return pracSay(false, "Right line, but the fix isn’t right yet. " + r);
+    const lines = question.b.split("\n");
+    lines[lineNo - 1] = lines[lineNo - 1].match(/^\s*/)[0] + fix;
+    const fixed = lines.join("\n"),
+      fixProblem = runPracticeTests(question, fixed);
+    if (fixProblem)
+      return showPracticeResult(false, "Right line, but the fix isn’t right yet. " + fixProblem);
     $("#code").value = fixed;
     editorSync();
-    return pracSay(true, "✅ Correct! You found and fixed the mistake.");
+    return showPracticeResult(true, "✅ Correct! You found and fixed the mistake.");
   }
-  if (Q.k == "write") {
+  if (question.k == "write") {
     const src = $("#code").value;
-    if (!src.trim()) return pracSay(false, "Write your Python in the Python box first.");
-    if (Q.req && !new RegExp(Q.req[0]).test(src)) return pracSay(false, "❌ " + Q.req[1]);
-    for (const t of Q.tests) {
-      let want, got;
-      want = pracRun(Q.c, t, "code").lines;
+    if (!src.trim()) return showPracticeResult(false, "Write your Python in the Python box first.");
+    if (question.req && !new RegExp(question.req[0]).test(src))
+      return showPracticeResult(false, "❌ " + question.req[1]);
+    for (const testInputs of question.tests) {
+      let want, actual;
+      want = runPracticeProgram(question.c, testInputs, "code").lines;
       try {
-        got = pracRun(src, t, "code").lines;
-      } catch (e) {
-        const m = (e && e.message) || String(e);
-        return pracSay(
+        actual = runPracticeProgram(src, testInputs, "code").lines;
+      } catch (error) {
+        const message = (error && error.message) || String(error);
+        return showPracticeResult(
           false,
           "❌ " +
-            (/more input/.test(m)
+            (/more input/.test(message)
               ? "Your program asked for more input than this test gives" +
-                (t.length ? " (" + t.join(", ") + ")" : "") +
+                (testInputs.length ? " (" + testInputs.join(", ") + ")" : "") +
                 "."
-              : /too long/.test(m)
+              : /too long/.test(message)
                 ? "Your program ran for too long. Is there a loop that never ends?"
-                : "Your program has a problem: " + m + (e.ln ? " (line " + e.ln + ")" : "")),
+                : "Your program has a problem: " +
+                  message +
+                  (error.ln ? " (line " + error.ln + ")" : "")),
         );
       }
-      if (got.join("\n").trim() !== want.join("\n").trim())
-        return pracSay(
+      if (actual.join("\n").trim() !== want.join("\n").trim())
+        return showPracticeResult(
           false,
           "❌ Not quite. " +
-            (t.length ? "When the user types " + t.join(", then ") + ", your" : "Your") +
+            (testInputs.length
+              ? "When the user types " + testInputs.join(", then ") + ", your"
+              : "Your") +
             " program prints " +
-            (got.filter((x) => x !== "").length ? "“" + got.join(" / ") + "”" : "nothing") +
+            (actual.filter((line) => line !== "").length
+              ? "“" + actual.join(" / ") + "”"
+              : "nothing") +
             ", but it should print “" +
             want.join(" / ") +
             "”.",
         );
     }
-    return pracSay(
+    return showPracticeResult(
       true,
       "✅ Correct! Your program passed all " +
-        Q.tests.length +
+        question.tests.length +
         " test" +
-        (Q.tests.length == 1 ? "" : "s") +
+        (question.tests.length == 1 ? "" : "s") +
         ".",
     );
   }
-  if (Q.k == "pred") {
-    const got = $("#pans")
+  if (question.k == "pred") {
+    const typedLines = $("#pans")
         .value.replace(/\s+$/, "")
         .split("\n")
-        .map((s) => s.trim()),
-      exp = R.lines.map((s) => s.trim());
-    if (!got.join("").trim()) return pracSay(false, "Type your answer first.");
-    const ok = got.length == exp.length && got.every((g, i) => g == exp[i]);
-    if (ok) return pracSay(true, "✅ Correct! Run it to see for yourself.");
-    const right = got.filter((g, i) => g == exp[i]).length;
-    return pracSay(
+        .map((line) => line.trim()),
+      expected = result.lines.map((line) => line.trim());
+    if (!typedLines.join("").trim()) return showPracticeResult(false, "Type your answer first.");
+    const ok =
+      typedLines.length == expected.length &&
+      typedLines.every((typed, index) => typed == expected[index]);
+    if (ok) return showPracticeResult(true, "✅ Correct! Run it to see for yourself.");
+    const right = typedLines.filter((typed, index) => typed == expected[index]).length;
+    return showPracticeResult(
       false,
       "❌ Not quite. " +
-        (got.length != exp.length
-          ? "The program prints " + exp.length + " line" + (exp.length == 1 ? "" : "s") + ". "
+        (typedLines.length != expected.length
+          ? "The program prints " +
+            expected.length +
+            " line" +
+            (expected.length == 1 ? "" : "s") +
+            ". "
           : "") +
         (right ? right + " line" + (right == 1 ? " is" : "s are") + " right. " : "") +
         "Try again, or show the answer.",
     );
   }
-  const cols = [...R.tr.cols, "OUTPUT"];
-  let bad = 0;
-  cols.forEach((c, ci) => {
-    const exp = R.tr.rows
-        .map((r) => r.cells[c])
-        .filter((v) => v !== undefined)
+  const cols = [...result.tr.cols, "OUTPUT"];
+  let wrongColumns = 0;
+  cols.forEach((column, columnIndex) => {
+    const expected = result.tr.rows
+        .map((row) => row.cells[column])
+        .filter((cell) => cell !== undefined)
         .map(normaliseAnswer),
-      ins = [...document.querySelectorAll(`#pbody input[data-c="${ci}"]`)],
-      got = ins.map((x) => normaliseAnswer(x.value)).filter((v) => v !== "");
-    const okc = got.length == exp.length && got.every((g, i) => g == exp[i]);
-    ins.forEach((x) => x.classList.toggle("bad", !okc && x.value.trim() !== ""));
-    if (!okc) bad++;
-    ins.forEach((x) => x.classList.toggle("good", okc && x.value.trim() !== ""));
+      inputs = [...document.querySelectorAll(`#pbody input[data-c="${columnIndex}"]`)],
+      typed = inputs.map((input) => normaliseAnswer(input.value)).filter((value) => value !== "");
+    const columnOk =
+      typed.length == expected.length && typed.every((typed, index) => typed == expected[index]);
+    inputs.forEach((input) =>
+      input.classList.toggle("bad", !columnOk && input.value.trim() !== ""),
+    );
+    if (!columnOk) wrongColumns++;
+    inputs.forEach((input) =>
+      input.classList.toggle("good", columnOk && input.value.trim() !== ""),
+    );
   });
-  if (!bad)
-    return pracSay(
+  if (!wrongColumns)
+    return showPracticeResult(
       true,
       "✅ Correct! Every column matches. Run it to watch the trace table fill in.",
     );
-  pracSay(
+  showPracticeResult(
     false,
     "❌ " +
-      bad +
+      wrongColumns +
       " column" +
-      (bad == 1 ? " isn’t" : "s aren’t") +
+      (wrongColumns == 1 ? " isn’t" : "s aren’t") +
       " right yet (marked in red). Each column should list its values in order, top to bottom.",
   );
 }
-function pracShow() {
-  const Q = PRACTICE_QUESTIONS[practiceIndex],
-    R = practiceResult;
-  if (Q.k == "write") {
-    $("#code").value = Q.c;
+/** Fills in the correct answer for the current practice question. */
+function showPracticeAnswer() {
+  const question = PRACTICE_QUESTIONS[practiceIndex],
+    result = practiceResult;
+  if (question.k == "write") {
+    $("#code").value = question.c;
     editorSync();
-    return pracSay(true, "Here’s one way to do it. Run it to see it work.");
+    return showPracticeResult(true, "Here’s one way to do it. Run it to see it work.");
   }
-  if (Q.k == "fill") {
-    $("#pgap").value = Q.c.split("\n")[Q.gap - 1].trim();
-    return pracSay(true, "Here’s the missing line.");
+  if (question.k == "fill") {
+    $("#pgap").value = question.c.split("\n")[question.gap - 1].trim();
+    return showPracticeResult(true, "Here’s the missing line.");
   }
-  if (Q.k == "error") {
-    $("#pline").value = Q.bad;
-    $("#pfix").value = Q.c.split("\n")[Q.bad - 1].trim();
-    return pracSay(true, "Here’s the mistake and how to fix it.");
+  if (question.k == "error") {
+    $("#pline").value = question.bad;
+    $("#pfix").value = question.c.split("\n")[question.bad - 1].trim();
+    return showPracticeResult(true, "Here’s the mistake and how to fix it.");
   }
-  if (Q.k == "pred") {
-    $("#pans").value = R.lines.join("\n");
+  if (question.k == "pred") {
+    $("#pans").value = result.lines.join("\n");
   } else {
-    const cols = [...R.tr.cols, "OUTPUT"];
-    R.tr.rows.forEach((r, ri) =>
-      cols.forEach((c, ci) => {
-        const x = document.querySelector(`#pbody input[data-r="${ri}"][data-c="${ci}"]`);
-        if (x) {
-          x.value = c in r.cells ? r.cells[c] : "";
-          x.classList.remove("bad", "good");
+    const cols = [...result.tr.cols, "OUTPUT"];
+    result.tr.rows.forEach((row, rowIndex) =>
+      cols.forEach((column, columnIndex) => {
+        const input = document.querySelector(
+          `#pbody input[data-r="${rowIndex}"][data-c="${columnIndex}"]`,
+        );
+        if (input) {
+          input.value = column in row.cells ? row.cells[column] : "";
+          input.classList.remove("bad", "good");
         }
       }),
     );
   }
-  document.querySelectorAll("#pbody input[data-r]").forEach((x) => {
-    if (+x.dataset.r >= R.tr.rows.length) x.value = "";
+  document.querySelectorAll("#pbody input[data-r]").forEach((input) => {
+    if (+input.dataset.r >= result.tr.rows.length) input.value = "";
   });
-  pracSay(true, "Here’s the answer. Run the program to see how it works.");
+  showPracticeResult(true, "Here’s the answer. Run the program to see how it works.");
 }
 
-$("#prb").onclick = () => (practiceIndex < 0 ? pracOpen(0) : pracClose());
-$("#pcl").onclick = pracClose;
+$("#prb").onclick = () => (practiceIndex < 0 ? openPractice(0) : closePractice());
+$("#pcl").onclick = closePractice;

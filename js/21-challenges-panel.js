@@ -350,161 +350,191 @@ const BONUS_CHALLENGES = {
     },
   ],
 };
+/** The key for this mimic's done challenges. */
 const challengeKey = () => "flowlab-ch-" + flow.m,
   challengeDone = {},
+  /** The list of which challenges are done for this mimic (kept in memory only). */
   getChallengeDone = () => (challengeDone[challengeKey()] || []).slice(),
-  setChallengeDone = (a) => {
-    challengeDone[challengeKey()] = a.slice();
+  /** Saves the list of done challenges for this mimic. */
+  setChallengeDone = (doneList) => {
+    challengeDone[challengeKey()] = doneList.slice();
   };
 let challengeMimic = null,
   challengeTab = 0,
   challengeSelected = null,
   challengeResults = {};
+/** Draws the challenges panel: Main/Bonus/Bugs tabs, the numbered challenge buttons and the current challenge card with its hint, check button and teacher answer. */
 function renderChallenges() {
-  const L = MAIN_CHALLENGES[flow.m],
-    B = BONUS_CHALLENGES[flow.m] || [],
-    G = BUG_CHALLENGES[flow.m] || [],
-    b = $("#chbox");
-  b.hidden = !L;
+  const mainList = MAIN_CHALLENGES[flow.m],
+    bonusList = BONUS_CHALLENGES[flow.m] || [],
+    bugList = BUG_CHALLENGES[flow.m] || [],
+    panel = $("#chbox");
+  panel.hidden = !mainList;
   layoutAside();
-  if (!L) return;
-  const dn = getChallengeDone(),
-    n = L.length,
-    nb = B.length;
+  if (!mainList) return;
+  const done = getChallengeDone(),
+    mainCount = mainList.length,
+    bonusCount = bonusList.length;
   taskLoad(flow.m);
   if (challengeMimic !== flow.m) {
     challengeMimic = flow.m;
-    challengeTab = L.every((_, i) => dn[i]) && nb ? 1 : 0;
+    challengeTab = mainList.every((challenge, index) => done[index]) && bonusCount ? 1 : 0;
     challengeSelected = null;
   }
-  const list = [L, B, G][challengeTab] || L,
-    off = [0, n, n + nb][challengeTab] || 0;
+  const list = [mainList, bonusList, bugList][challengeTab] || mainList,
+    listOffset = [0, mainCount, mainCount + bonusCount][challengeTab] || 0;
   if (challengeSelected == null || challengeSelected >= list.length) {
-    const c = list.findIndex((_, i) => !dn[off + i]);
-    challengeSelected = c < 0 ? list.length - 1 : c;
+    const firstUndone = list.findIndex((challenge, index) => !done[listOffset + index]);
+    challengeSelected = firstUndone < 0 ? list.length - 1 : firstUndone;
   }
-  const cnt = (a, o) => a.filter((_, i) => dn[o + i]).length,
-    c = list[challengeSelected],
-    gi = off + challengeSelected,
-    pre = ["", "B", "F"][challengeTab],
+  /** How many of the challenges in a list are done. */
+  const countDone = (items, offset) =>
+      items.filter((challenge, index) => done[offset + index]).length,
+    current = list[challengeSelected],
+    globalIndex = listOffset + challengeSelected,
+    numberPrefix = ["", "B", "F"][challengeTab],
     isBug = challengeTab == 2;
-  const tab = (t, l, k) =>
-    `<button role="tab" aria-selected="${challengeTab == t}" class="${challengeTab == t ? "on" : ""}" data-ct="${t}">${l} <span>${k}</span></button>`;
+  /** The HTML for one tab button. */
+  const tabButton = (tabIndex, labelText, tick) =>
+    `<button role="tab" aria-selected="${challengeTab == tabIndex}" class="${challengeTab == tabIndex ? "on" : ""}" data-ct="${tabIndex}">${labelText} <span>${tick}</span></button>`;
   $("#chtabs").innerHTML =
-    tab(0, "Main", cnt(L, 0) ? cnt(L, 0) + "✓" : "") +
-    (nb ? tab(1, "Bonus", cnt(B, n) ? cnt(B, n) + "✓" : "") : "") +
-    (G.length ? tab(2, "Bugs", cnt(G, n + nb) ? cnt(G, n + nb) + "✓" : "") : "");
-  const tname = (gi) =>
-      gi >= n + nb
-        ? "Fix the bug " + (gi - n - nb + 1)
-        : gi >= n
-          ? "Challenge B" + (gi - n + 1)
-          : "Challenge " + (gi + 1),
-    tt = (gi) => ((gi >= n + nb ? G[gi - n - nb] : gi >= n ? B[gi - n] : L[gi]) || {}).t || "";
+    tabButton(0, "Main", countDone(mainList, 0) ? countDone(mainList, 0) + "✓" : "") +
+    (bonusCount
+      ? tabButton(
+          1,
+          "Bonus",
+          countDone(bonusList, mainCount) ? countDone(bonusList, mainCount) + "✓" : "",
+        )
+      : "") +
+    (bugList.length
+      ? tabButton(
+          2,
+          "Bugs",
+          countDone(bugList, mainCount + bonusCount)
+            ? countDone(bugList, mainCount + bonusCount) + "✓"
+            : "",
+        )
+      : "");
+  /** The short name of a challenge, like "Challenge 3" or "Fix the bug 1". */
+  const challengeName = (globalIndex) =>
+      globalIndex >= mainCount + bonusCount
+        ? "Fix the bug " + (globalIndex - mainCount - bonusCount + 1)
+        : globalIndex >= mainCount
+          ? "Challenge B" + (globalIndex - mainCount + 1)
+          : "Challenge " + (globalIndex + 1),
+    /** The title of a challenge. */
+    challengeTitle = (globalIndex) =>
+      (
+        (globalIndex >= mainCount + bonusCount
+          ? bugList[globalIndex - mainCount - bonusCount]
+          : globalIndex >= mainCount
+            ? bonusList[globalIndex - mainCount]
+            : mainList[globalIndex]) || {}
+      ).t || "";
   const hasNext =
     challengeSelected < list.length - 1 ||
-    (challengeTab == 0 && (nb || G.length)) ||
-    (challengeTab == 1 && G.length);
+    (challengeTab == 0 && (bonusCount || bugList.length)) ||
+    (challengeTab == 1 && bugList.length);
   $("#chl").innerHTML =
     (currentTask && (currentTask.msg || currentTask.gi >= 0)
-      ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${currentTask.msg ? escapeHtml(currentTask.msg) : ""}${currentTask.gi >= 0 ? (currentTask.msg ? " " : "") + tname(currentTask.gi) + ": " + escapeHtml(tt(currentTask.gi)) : ""}</p>`
+      ? `<p class="tskm"><button class="tskx" title="Remove this task" aria-label="Remove this task">✕</button><b>📌 Task from your teacher</b>${currentTask.msg ? escapeHtml(currentTask.msg) : ""}${currentTask.gi >= 0 ? (currentTask.msg ? " " : "") + challengeName(currentTask.gi) + ": " + escapeHtml(challengeTitle(currentTask.gi)) : ""}</p>`
       : "") +
-    `<div class="chs">${list.map((_, i) => `<button class="chc${dn[off + i] ? " dn" : ""}${i == challengeSelected ? " sel" : ""}${currentTask && currentTask.gi == off + i ? " tk" : ""}" data-cs="${i}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][challengeTab]} ${i + 1}${dn[off + i] ? ", done" : ""}" aria-current="${i == challengeSelected}">${dn[off + i] ? "✓" : pre + (i + 1)}</button>`).join("")}${challengeTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
-    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${dn[gi] ? " dn" : ""}"><div class="cth"><b>${pre}${challengeSelected + 1}. ${escapeHtml(c.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${n}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(c.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(c.h)}</p>${challengeResults[flow.m + gi] ? `<p class="chr ${challengeResults[flow.m + gi].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + gi].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + gi].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd${dn[gi] ? " on" : ""}" title="Test your flowchart on this challenge">${dn[gi] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
-  const el = $("#chl");
+    `<div class="chs">${list.map((challenge, index) => `<button class="chc${done[listOffset + index] ? " dn" : ""}${index == challengeSelected ? " sel" : ""}${currentTask && currentTask.gi == listOffset + index ? " tk" : ""}" data-cs="${index}" aria-label="${["Challenge", "Bonus challenge", "Fix the bug"][challengeTab]} ${index + 1}${done[listOffset + index] ? ", done" : ""}" aria-current="${index == challengeSelected}">${done[listOffset + index] ? "✓" : numberPrefix + (index + 1)}</button>`).join("")}${challengeTab == 1 ? `<span class="chx">Subprograms are in the Advanced menu.</span>` : isBug ? `<span class="chx">Load a broken flowchart and fix it.</span>` : ""}</div>` +
+    `<div class="chcard${challengeTab == 1 ? " bon" : isBug ? " bug" : ""}${done[globalIndex] ? " dn" : ""}"><div class="cth"><b>${numberPrefix}${challengeSelected + 1}. ${escapeHtml(current.t)}</b>${challengeTab == 1 ? `<span class="bt">Bonus</span>` : isBug ? `<span class="bt bgt">Bug</span>` : `<span class="lv" aria-label="Level ${challengeSelected + 1} of ${mainCount}">${"★".repeat(challengeSelected + 1)}</span>`}</div><p>${escapeHtml(current.d)}</p>${isBug ? `<button class="chlb">Load the broken flowchart</button>` : ""}<p class="chh" hidden>💡 ${escapeHtml(current.h)}</p>${challengeResults[flow.m + globalIndex] ? `<p class="chr ${challengeResults[flow.m + globalIndex].ok ? "ok" : "no"}" role="status">${challengeResults[flow.m + globalIndex].ok ? (isBug ? "✅ Fixed! The flowchart works now." : "✅ Well done! Your flowchart passes this challenge.") + (hasNext ? ` <button class="chn">Next →</button>` : "") : "❌ Not yet: " + escapeHtml(challengeResults[flow.m + globalIndex].m)}</p>` : ""}<div class="chf"><button class="chhb" aria-expanded="false">Show hint</button><button class="chta" title="For teachers: load a working answer">Teacher answer</button><span class="sp"></span><button class="chd${done[globalIndex] ? " on" : ""}" title="Test your flowchart on this challenge">${done[globalIndex] ? "✓ Passed · check again" : isBug ? "Check my fix" : "Check my answer"}</button></div></div>`;
+  const panelEl = $("#chl");
   $("#chtabs")
     .querySelectorAll("[data-ct]")
     .forEach(
-      (x) =>
-        (x.onclick = () => {
-          challengeTab = +x.dataset.ct;
+      (tabEl) =>
+        (tabEl.onclick = () => {
+          challengeTab = +tabEl.dataset.ct;
           challengeSelected = null;
           renderChallenges();
         }),
     );
-  el.querySelectorAll("[data-cs]").forEach(
-    (x) =>
-      (x.onclick = () => {
-        challengeSelected = +x.dataset.cs;
+  panelEl.querySelectorAll("[data-cs]").forEach(
+    (numberEl) =>
+      (numberEl.onclick = () => {
+        challengeSelected = +numberEl.dataset.cs;
         renderChallenges();
       }),
   );
-  el.querySelector(".chhb").onclick = (e) => {
-    const h = el.querySelector(".chh"),
-      o = h.hidden;
-    h.hidden = !o;
-    e.target.textContent = o ? "Hide hint" : "Show hint";
-    e.target.setAttribute("aria-expanded", o);
+  panelEl.querySelector(".chhb").onclick = (event) => {
+    const hint = panelEl.querySelector(".chh"),
+      wasHidden = hint.hidden;
+    hint.hidden = !wasHidden;
+    event.target.textContent = wasHidden ? "Hide hint" : "Show hint";
+    event.target.setAttribute("aria-expanded", wasHidden);
     fitAside();
   };
   {
-    const lb = el.querySelector(".chlb");
-    if (lb)
-      lb.onclick = () => {
-        loadSolution(c.b);
+    const loadBroken = panelEl.querySelector(".chlb");
+    if (loadBroken)
+      loadBroken.onclick = () => {
+        loadSolution(current.b);
         setStatus("Broken flowchart loaded. Run it to see what goes wrong, then fix it.");
       };
   }
   {
-    const ta = el.querySelector(".chta");
-    if (ta)
-      ta.onclick = () => {
-        if (teacherUnlocked) return loadAnswer(gi);
-        if (el.querySelector(".tcode")) return;
-        const f = document.createElement("form");
-        f.className = "tcode";
-        f.innerHTML = `<input type="password" placeholder="Teacher code" aria-label="Teacher code" autocomplete="off"><button class="pri">Show answer</button>`;
-        el.querySelector(".chcard").append(f);
-        const i = f.querySelector("input");
-        i.focus();
-        f.onsubmit = (e) => {
-          e.preventDefault();
-          if (hashCode(i.value) == TEACHER_CODE_HASH) {
+    const teacherButton = panelEl.querySelector(".chta");
+    if (teacherButton)
+      teacherButton.onclick = () => {
+        if (teacherUnlocked) return loadAnswer(globalIndex);
+        if (panelEl.querySelector(".tcode")) return;
+        const form = document.createElement("form");
+        form.className = "tcode";
+        form.innerHTML = `<input type="password" placeholder="Teacher code" aria-label="Teacher code" autocomplete="off"><button class="pri">Show answer</button>`;
+        panelEl.querySelector(".chcard").append(form);
+        const codeInput = form.querySelector("input");
+        codeInput.focus();
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          if (hashCode(codeInput.value) == TEACHER_CODE_HASH) {
             teacherUnlocked = true;
-            f.remove();
-            loadAnswer(gi);
+            form.remove();
+            loadAnswer(globalIndex);
           } else {
-            i.value = "";
-            i.placeholder = "Wrong code, try again";
+            codeInput.value = "";
+            codeInput.placeholder = "Wrong code, try again";
             setStatus("That teacher code isn’t right.");
           }
         };
       };
   }
   {
-    const tx = el.querySelector(".tskx");
-    if (tx)
-      tx.onclick = () => {
+    const removeTask = panelEl.querySelector(".tskx");
+    if (removeTask)
+      removeTask.onclick = () => {
         delete TASKS[flow.m];
         currentTask = null;
         renderChallenges();
       };
   }
   {
-    const nbt = el.querySelector(".chn");
-    if (nbt)
-      nbt.onclick = () => {
+    const nextButton = panelEl.querySelector(".chn");
+    if (nextButton)
+      nextButton.onclick = () => {
         if (challengeSelected < list.length - 1) challengeSelected++;
         else {
-          challengeTab = challengeTab == 0 && nb ? 1 : 2;
+          challengeTab = challengeTab == 0 && bonusCount ? 1 : 2;
           challengeSelected = null;
         }
         renderChallenges();
       };
   }
-  el.querySelector(".chd").onclick = () => {
-    halt();
+  panelEl.querySelector(".chd").onclick = () => {
+    stopRun();
     liveOutputs = {};
-    paint();
-    const r = checkChallenge(gi);
-    challengeResults[flow.m + gi] = r;
-    const a = getChallengeDone();
-    if (r.ok && !a[gi]) {
-      a[gi] = true;
-      setChallengeDone(a);
+    paintMimic();
+    const result = checkChallenge(globalIndex);
+    challengeResults[flow.m + globalIndex] = result;
+    const doneList = getChallengeDone();
+    if (result.ok && !doneList[globalIndex]) {
+      doneList[globalIndex] = true;
+      setChallengeDone(doneList);
     }
     setStatus(
-      r.ok
+      result.ok
         ? isBug
           ? "Bug fixed!"
           : "Challenge passed!"
@@ -515,31 +545,36 @@ function renderChallenges() {
   fitAside();
 }
 $("#cht").onclick = () => {
-  const l = $("#chl"),
-    h = !l.hidden;
-  l.hidden = h;
-  $("#cht").textContent = h ? "+" : "–";
-  $("#cht").title = h ? "Show the challenges" : "Hide the challenges";
-  $("#cht").setAttribute("aria-expanded", !h);
+  const list = $("#chl"),
+    hide = !list.hidden;
+  list.hidden = hide;
+  $("#cht").textContent = hide ? "+" : "–";
+  $("#cht").title = hide ? "Show the challenges" : "Hide the challenges";
+  $("#cht").setAttribute("aria-expanded", !hide);
   fitAside();
 };
 
+/** Shrinks the mimic picture if needed so the side panel fits without scrolling. */
 function fitAside() {
   try {
-    fitAside0();
-  } catch (e) {}
+    fitAsideNow();
+  } catch (error) {}
 }
-function fitAside0() {
-  const a = document.querySelector("aside"),
-    v = $("#mimic svg");
-  if (!a || !v) return;
-  v.style.maxHeight = "";
+/** Does the work for fitAside (wrapped in try so a layout problem never stops the app). */
+function fitAsideNow() {
+  const aside = document.querySelector("aside"),
+    mimicSvg = $("#mimic svg");
+  if (!aside || !mimicSvg) return;
+  mimicSvg.style.maxHeight = "";
   if (mimicFloating || isGcse || innerWidth <= 860 || document.body.classList.contains("home"))
     return;
-  const o = a.scrollHeight - a.clientHeight;
-  if (o > 0) v.style.maxHeight = Math.max(150, v.getBoundingClientRect().height - o - 1) + "px";
+  const overflow = aside.scrollHeight - aside.clientHeight;
+  if (overflow > 0)
+    mimicSvg.style.maxHeight =
+      Math.max(150, mimicSvg.getBoundingClientRect().height - overflow - 1) + "px";
 }
 addEventListener("resize", () => fitAside());
+/** Marks the page when the side panel has nothing in it, so the layout can use the space. */
 function layoutAside() {
   document.body.classList.toggle(
     "asideEmpty",

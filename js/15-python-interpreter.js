@@ -2,16 +2,19 @@
 
 /* ---- engine ---- */
 let pyEnv = null;
+/** A module (random, math or time) that has been imported. */
 class PyMod {
-  constructor(m) {
-    this.m = m;
+  constructor(moduleName) {
+    this.m = moduleName;
   }
 }
+/** The modules a program can import, and what each one provides. */
 const MODULES = {
     random: ["randint", "random", "choice", "randrange", "shuffle", "uniform"],
     math: ["sqrt", "floor", "ceil", "sin", "cos", "tan", "log", "fabs", "pi", "e"],
     time: ["sleep"],
   },
+  /** Names that can be imported on their own with "from ... import ...", and the module each comes from. */
   BARE_IMPORTS = {
     randint: "random",
     choice: "random",
@@ -23,437 +26,490 @@ const MODULES = {
     ceil: "math",
     pi: "math",
   };
-function chkMod(m) {
-  if (!MODULES[m])
+/** Stops with a ModuleNotFoundError if the module is not one the app supports. */
+function checkModule(moduleName) {
+  if (!MODULES[moduleName])
     throw new PyError(
       "ModuleNotFoundError",
-      `No module named '${m}'. You can use random, math and time here.`,
+      `No module named '${moduleName}'. You can use random, math and time here.`,
     );
 }
-function modAttr(m, a) {
-  if (m == "math" && a == "pi") return new PyFloat(Math.PI);
-  if (m == "math" && a == "e") return new PyFloat(Math.E);
-  if (MODULES[m].includes(a)) return { mfn: [m, a] };
-  throw new PyError("AttributeError", `module '${m}' has no attribute '${a}'`);
+/** The value of module.member: a number (math.pi) or a function reference. */
+function moduleMember(moduleName, member) {
+  if (moduleName == "math" && member == "pi") return new PyFloat(Math.PI);
+  if (moduleName == "math" && member == "e") return new PyFloat(Math.E);
+  if (MODULES[moduleName].includes(member)) return { mfn: [moduleName, member] };
+  throw new PyError("AttributeError", `module '${moduleName}' has no attribute '${member}'`);
 }
-function callMod(m, f, a) {
-  if (m == "random") return randomFn(f, a);
-  if (m == "math") return mathFn(f, a);
-  if (m == "time" && f == "sleep") return null;
-  throw new PyError("AttributeError", `module '${m}' has no attribute '${f}'`);
+/** Calls a function from an imported module. */
+function callModuleFn(moduleName, fnName, args) {
+  if (moduleName == "random") return randomFn(fnName, args);
+  if (moduleName == "math") return mathFn(fnName, args);
+  if (moduleName == "time" && fnName == "sleep") return null;
+  throw new PyError("AttributeError", `module '${moduleName}' has no attribute '${fnName}'`);
 }
-function bindQuiet(F, k, v) {
-  (F.fn && !F.glob.has(k) ? F.vars : pyEnv.G)[k] = v;
+/** Sets a variable without adding it to the trace table (used for imports). */
+function bindQuiet(frame, name, value) {
+  (frame.fn && !frame.glob.has(name) ? frame.vars : pyEnv.G)[name] = value;
 }
-function lookup(F, k) {
-  if (F.comp) {
-    if (k in F.vars) return F.vars[k];
-    return lookup(F.parent, k);
+/** Finds a variable in the current frame (function or list comprehension) or the global variables. Returns undefined if there is none. */
+function lookupVar(frame, name) {
+  if (frame.comp) {
+    if (name in frame.vars) return frame.vars[name];
+    return lookupVar(frame.parent, name);
   }
-  if (F.fn && !F.glob.has(k) && k in F.vars) return F.vars[k];
-  if (k in pyEnv.G) return pyEnv.G[k];
+  if (frame.fn && !frame.glob.has(name) && name in frame.vars) return frame.vars[name];
+  if (name in pyEnv.G) return pyEnv.G[name];
   return undefined;
 }
-function getVar(F, k) {
-  const v = lookup(F, k);
-  if (v !== undefined) return v;
+/** Gets a variable's value, or a built-in or subroutine with that name. Raises NameError if it does not exist. */
+function getVar(frame, name) {
+  const value = lookupVar(frame, name);
+  if (value !== undefined) return value;
   if (pyEnv.mode != "code") {
-    if (BARE_IMPORTS[k]) return modAttr(BARE_IMPORTS[k], k);
-    if (MODULES[k]) return new PyMod(k);
+    if (BARE_IMPORTS[name]) return moduleMember(BARE_IMPORTS[name], name);
+    if (MODULES[name]) return new PyMod(name);
   }
   if (
-    BUILTINS[k] ||
-    k == "print" ||
-    k == "input" ||
-    k == "sorted" ||
-    (pyEnv.charts[k] && k != "Main")
+    BUILTINS[name] ||
+    name == "print" ||
+    name == "input" ||
+    name == "sorted" ||
+    (pyEnv.charts[name] && name != "Main")
   )
-    return { fnRef: k };
-  throw new PyError("NameError", `name '${k}' is not defined`);
+    return { fnRef: name };
+  throw new PyError("NameError", `name '${name}' is not defined`);
 }
-function setVar(F, k, v) {
-  (F.fn && !F.glob.has(k) ? F.vars : pyEnv.G)[k] = v;
-  pyEnv.set(F, k, v);
+/** Sets a variable in the current frame (or globally) and adds it to the trace table. */
+function setVar(frame, name, value) {
+  (frame.fn && !frame.glob.has(name) ? frame.vars : pyEnv.G)[name] = value;
+  pyEnv.set(frame, name, value);
 }
-function* evalExpression(e, F) {
-  switch (e.k) {
+/** Works out the value of a Python expression. It is a generator so input() can pause the program. */
+function* evalExpression(expr, frame) {
+  switch (expr.k) {
     case "num":
-      return e.f ? new PyFloat(e.v) : e.v;
+      return expr.f ? new PyFloat(expr.v) : expr.v;
     case "str":
-      return e.v;
+      return expr.v;
     case "const":
-      return e.v;
+      return expr.v;
     case "fstr": {
-      let s = "";
-      for (const q of e.parts) {
-        if (typeof q == "string") s += q;
+      let text = "";
+      for (const part of expr.parts) {
+        if (typeof part == "string") text += part;
         else {
-          const v = yield* evalExpression(q.e, F);
-          s += fmtSpec(v, q.spec);
+          const value = yield* evalExpression(part.e, frame);
+          text += fmtSpec(value, part.spec);
         }
       }
-      return s;
+      return text;
     }
     case "name":
-      return getVar(F, e.id);
+      return getVar(frame, expr.id);
     case "list": {
-      const a = [];
-      for (const x of e.a) a.push(yield* evalExpression(x, F));
-      return a;
+      const items = [];
+      for (const item of expr.a) items.push(yield* evalExpression(item, frame));
+      return items;
     }
     case "tuple": {
-      const a = [];
-      for (const x of e.a) a.push(yield* evalExpression(x, F));
-      return makeTuple(a);
+      const tupleItems = [];
+      for (const tupleItem of expr.a) tupleItems.push(yield* evalExpression(tupleItem, frame));
+      return makeTuple(tupleItems);
     }
     case "dict": {
-      const d = new PyDict();
-      for (let i = 0; i < e.ks.length; i++) {
-        const k = yield* evalExpression(e.ks[i], F);
-        const v = yield* evalExpression(e.vs[i], F);
-        d.set(k, v);
+      const dict = new PyDict();
+      for (let index = 0; index < expr.ks.length; index++) {
+        const key = yield* evalExpression(expr.ks[index], frame);
+        const dictValue = yield* evalExpression(expr.vs[index], frame);
+        dict.set(key, dictValue);
       }
-      return d;
+      return dict;
     }
     case "index": {
-      const o = yield* evalExpression(e.o, F);
-      const i = yield* evalExpression(e.i, F);
-      return pyIndex(o, i);
+      const target = yield* evalExpression(expr.o, frame);
+      const indexValue = yield* evalExpression(expr.i, frame);
+      return pyIndex(target, indexValue);
     }
     case "slice": {
-      const o = yield* evalExpression(e.o, F);
-      let lo = null,
-        hi = null,
-        st = 1;
-      if (e.lo) lo = numValue(yield* evalExpression(e.lo, F));
-      if (e.hi) hi = numValue(yield* evalExpression(e.hi, F));
-      if (e.st) st = numValue(yield* evalExpression(e.st, F));
-      if (typeof o != "string" && !Array.isArray(o))
-        throw new PyError("TypeError", `'${typeName(o)}' object is not subscriptable`);
-      if (st == 0) throw new PyError("ValueError", "slice step cannot be zero");
-      const L = o.length,
-        ix = [];
-      if (st > 0) {
-        const a = lo === null ? 0 : lo < 0 ? Math.max(0, L + lo) : Math.min(L, lo),
-          b = hi === null ? L : hi < 0 ? Math.max(0, L + hi) : Math.min(L, hi);
-        for (let i = a; i < b; i += st) ix.push(i);
+      const sliced = yield* evalExpression(expr.o, frame);
+      let start = null,
+        stop = null,
+        step = 1;
+      if (expr.lo) start = numValue(yield* evalExpression(expr.lo, frame));
+      if (expr.hi) stop = numValue(yield* evalExpression(expr.hi, frame));
+      if (expr.st) step = numValue(yield* evalExpression(expr.st, frame));
+      if (typeof sliced != "string" && !Array.isArray(sliced))
+        throw new PyError("TypeError", `'${typeName(sliced)}' object is not subscriptable`);
+      if (step == 0) throw new PyError("ValueError", "slice step cannot be zero");
+      const length = sliced.length,
+        indexes = [];
+      if (step > 0) {
+        const first =
+            start === null ? 0 : start < 0 ? Math.max(0, length + start) : Math.min(length, start),
+          last =
+            stop === null ? length : stop < 0 ? Math.max(0, length + stop) : Math.min(length, stop);
+        for (let pos = first; pos < last; pos += step) indexes.push(pos);
       } else {
-        const a = lo === null ? L - 1 : lo < 0 ? L + lo : Math.min(L - 1, lo),
-          b = hi === null ? -1 : hi < 0 ? Math.max(-1, L + hi) : Math.min(L - 1, hi);
-        for (let i = a; i > b; i += st) ix.push(i);
+        const fromIndex =
+            start === null ? length - 1 : start < 0 ? length + start : Math.min(length - 1, start),
+          toIndex =
+            stop === null
+              ? -1
+              : stop < 0
+                ? Math.max(-1, length + stop)
+                : Math.min(length - 1, stop);
+        for (let backPos = fromIndex; backPos > toIndex; backPos += step) indexes.push(backPos);
       }
-      const r = ix.map((i) => o[i]);
-      return typeof o == "string" ? r.join("") : o.tup ? makeTuple(r) : r;
+      const picked = indexes.map((index) => sliced[index]);
+      return typeof sliced == "string" ? picked.join("") : sliced.tup ? makeTuple(picked) : picked;
     }
     case "un": {
-      const v = yield* evalExpression(e.x, F);
-      if (e.op == "not") return !truthy(v);
-      if (!isNumber(v))
-        throw new PyError("TypeError", `bad operand type for unary ${e.op}: '${typeName(v)}'`);
-      return e.op == "-" ? makeNumber(-numValue(v), v instanceof PyFloat) : v;
+      const operand = yield* evalExpression(expr.x, frame);
+      if (expr.op == "not") return !truthy(operand);
+      if (!isNumber(operand))
+        throw new PyError(
+          "TypeError",
+          `bad operand type for unary ${expr.op}: '${typeName(operand)}'`,
+        );
+      return expr.op == "-" ? makeNumber(-numValue(operand), operand instanceof PyFloat) : operand;
     }
     case "bin": {
-      const a = yield* evalExpression(e.l, F);
-      const b = yield* evalExpression(e.r, F);
-      return arith(e.op, a, b);
+      const left = yield* evalExpression(expr.l, frame);
+      const right = yield* evalExpression(expr.r, frame);
+      return arith(expr.op, left, right);
     }
     case "bool": {
-      const a = yield* evalExpression(e.l, F);
-      if (e.op == "and" ? !truthy(a) : truthy(a)) return a;
-      return yield* evalExpression(e.r, F);
+      const leftValue = yield* evalExpression(expr.l, frame);
+      if (expr.op == "and" ? !truthy(leftValue) : truthy(leftValue)) return leftValue;
+      return yield* evalExpression(expr.r, frame);
     }
     case "cmp": {
-      let a = yield* evalExpression(e.es[0], F);
-      for (let i = 0; i < e.ops.length; i++) {
-        const b = yield* evalExpression(e.es[i + 1], F);
-        if (!pyCompare(e.ops[i], a, b)) return false;
-        a = b;
+      let leftCompare = yield* evalExpression(expr.es[0], frame);
+      for (let opIndex = 0; opIndex < expr.ops.length; opIndex++) {
+        const rightCompare = yield* evalExpression(expr.es[opIndex + 1], frame);
+        if (!pyCompare(expr.ops[opIndex], leftCompare, rightCompare)) return false;
+        leftCompare = rightCompare;
       }
       return true;
     }
     case "ifexp": {
-      const c = yield* evalExpression(e.c, F);
-      return yield* evalExpression(truthy(c) ? e.a : e.b, F);
+      const condition = yield* evalExpression(expr.c, frame);
+      return yield* evalExpression(truthy(condition) ? expr.a : expr.b, frame);
     }
     case "lcomp": {
-      const seq = toSeq(yield* evalExpression(e.it, F)).slice(),
-        F2 = { vars: {}, glob: new Set(), fn: F.fn, comp: true, parent: F },
+      const sourceList = toSeq(yield* evalExpression(expr.it, frame)).slice(),
+        compFrame = { vars: {}, glob: new Set(), fn: frame.fn, comp: true, parent: frame },
         out = [];
-      for (const x of seq) {
-        bindLocal(F2, e.v, x);
+      for (const element of sourceList) {
+        bindLocal(compFrame, expr.v, element);
         let ok = true;
-        for (const c of e.conds) {
-          if (!truthy(yield* evalExpression(c, F2))) {
+        for (const filter of expr.conds) {
+          if (!truthy(yield* evalExpression(filter, compFrame))) {
             ok = false;
             break;
           }
         }
-        if (ok) out.push(yield* evalExpression(e.el, F2));
+        if (ok) out.push(yield* evalExpression(expr.el, compFrame));
       }
       return out;
     }
     case "attr": {
-      if (e.o.k == "name") {
-        const o =
-          e.o.id in MODULES && lookup(F, e.o.id) === undefined && pyEnv.mode != "code"
-            ? new PyMod(e.o.id)
-            : yield* evalExpression(e.o, F);
-        if (o instanceof PyMod) return modAttr(o.m, e.a);
+      if (expr.o.k == "name") {
+        const moduleObj =
+          expr.o.id in MODULES && lookupVar(frame, expr.o.id) === undefined && pyEnv.mode != "code"
+            ? new PyMod(expr.o.id)
+            : yield* evalExpression(expr.o, frame);
+        if (moduleObj instanceof PyMod) return moduleMember(moduleObj.m, expr.a);
       }
-      throw new PyError("AttributeError", `'${e.a}' needs brackets after it, like ${e.a}()`);
+      throw new PyError("AttributeError", `'${expr.a}' needs brackets after it, like ${expr.a}()`);
     }
     case "call":
-      return yield* evalCall(e, F);
+      return yield* evalCall(expr, frame);
   }
   throw new PyError("SyntaxError", "this isn't supported here");
 }
-function bindLocal(F2, v, x) {
-  if (typeof v == "string") {
-    F2.vars[v] = x;
+/** Sets the loop variable(s) of a list comprehension. */
+function bindLocal(frame, names, value) {
+  if (typeof names == "string") {
+    frame.vars[names] = value;
     return;
   }
-  const s = toSeq(x);
-  if (s.length != v.length)
-    throw new PyError("ValueError", `expected ${v.length} values to unpack, got ${s.length}`);
-  v.forEach((n, i) => (F2.vars[n] = s[i]));
+  const values = toSeq(value);
+  if (values.length != names.length)
+    throw new PyError(
+      "ValueError",
+      `expected ${names.length} values to unpack, got ${values.length}`,
+    );
+  names.forEach((name, index) => (frame.vars[name] = values[index]));
 }
-function* evalCall(e, F) {
+/** Calls a function: an imported function, a method, a subroutine (another chart), input, print or a built-in. */
+function* evalCall(expr, frame) {
   const args = [];
-  for (const a of e.args) args.push(yield* evalExpression(a, F));
-  const kw = {};
-  for (const k in e.kw) kw[k] = yield* evalExpression(e.kw[k], F);
-  if (e.f.k == "attr") {
-    if (e.f.o.k == "name" && MODULES[e.f.o.id] && lookup(F, e.f.o.id) === undefined) {
+  for (const arg of expr.args) args.push(yield* evalExpression(arg, frame));
+  const kwargs = {};
+  for (const key in expr.kw) kwargs[key] = yield* evalExpression(expr.kw[key], frame);
+  if (expr.f.k == "attr") {
+    if (
+      expr.f.o.k == "name" &&
+      MODULES[expr.f.o.id] &&
+      lookupVar(frame, expr.f.o.id) === undefined
+    ) {
       if (pyEnv.mode == "code")
         throw new PyError(
           "NameError",
-          `name '${e.f.o.id}' is not defined. Add  import ${e.f.o.id}  at the top of your program.`,
+          `name '${expr.f.o.id}' is not defined. Add  import ${expr.f.o.id}  at the top of your program.`,
         );
-      modAttr(e.f.o.id, e.f.a);
-      return callMod(e.f.o.id, e.f.a, args);
+      moduleMember(expr.f.o.id, expr.f.a);
+      return callModuleFn(expr.f.o.id, expr.f.a, args);
     }
     {
-      const mo = e.f.o.k == "name" ? lookup(F, e.f.o.id) : undefined;
-      if (mo instanceof PyMod) {
-        modAttr(mo.m, e.f.a);
-        return callMod(mo.m, e.f.a, args);
+      const module = expr.f.o.k == "name" ? lookupVar(frame, expr.f.o.id) : undefined;
+      if (module instanceof PyMod) {
+        moduleMember(module.m, expr.f.a);
+        return callModuleFn(module.m, expr.f.a, args);
       }
     }
-    const o = yield* evalExpression(e.f.o, F);
-    const r = callMethod(o, e.f.a, args, kw);
+    const target = yield* evalExpression(expr.f.o, frame);
+    const result = callMethod(target, expr.f.a, args, kwargs);
     if (
-      (Array.isArray(o) || o instanceof PyDict) &&
-      MUTATING_METHODS.has(e.f.a) &&
-      e.f.o.k == "name"
+      (Array.isArray(target) || target instanceof PyDict) &&
+      MUTATING_METHODS.has(expr.f.a) &&
+      expr.f.o.k == "name"
     )
-      pyEnv.set(F, e.f.o.id, o);
-    return r;
+      pyEnv.set(frame, expr.f.o.id, target);
+    return result;
   }
-  if (e.f.k != "name") throw new PyError("TypeError", "this can't be called");
-  let nm = e.f.id;
-  let own = lookup(F, nm);
-  if (own === undefined && pyEnv.mode != "code" && BARE_IMPORTS[nm])
-    own = modAttr(BARE_IMPORTS[nm], nm);
-  if (own === undefined && pyEnv.mode != "code" && nm == "random" && !pyEnv.charts.random)
-    own = { mfn: ["random", "random"] };
-  if (own && own.mfn) return callMod(own.mfn[0], own.mfn[1], args);
-  if (own === undefined && pyEnv.mode == "code" && BARE_IMPORTS[nm] && !pyEnv.charts[nm])
+  if (expr.f.k != "name") throw new PyError("TypeError", "this can't be called");
+  let fnName = expr.f.id;
+  let value = lookupVar(frame, fnName);
+  if (value === undefined && pyEnv.mode != "code" && BARE_IMPORTS[fnName])
+    value = moduleMember(BARE_IMPORTS[fnName], fnName);
+  if (value === undefined && pyEnv.mode != "code" && fnName == "random" && !pyEnv.charts.random)
+    value = { mfn: ["random", "random"] };
+  if (value && value.mfn) return callModuleFn(value.mfn[0], value.mfn[1], args);
+  if (value === undefined && pyEnv.mode == "code" && BARE_IMPORTS[fnName] && !pyEnv.charts[fnName])
     throw new PyError(
       "NameError",
-      `name '${nm}' is not defined. Add  from ${BARE_IMPORTS[nm]} import ${nm}  at the top of your program.`,
+      `name '${fnName}' is not defined. Add  from ${BARE_IMPORTS[fnName]} import ${fnName}  at the top of your program.`,
     );
-  if (own !== undefined) {
-    if (own && own.fnRef) nm = own.fnRef;
-    else throw new PyError("TypeError", `'${typeName(own)}' object is not callable`);
+  if (value !== undefined) {
+    if (value && value.fnRef) fnName = value.fnRef;
+    else throw new PyError("TypeError", `'${typeName(value)}' object is not callable`);
   }
-  if (pyEnv.charts[nm] && nm != "Main") return yield* runChart(nm, args, kw);
-  if (nm == "input") {
-    const pr = args.length ? pyStr(args[0]) : "";
-    const ans = yield { input: pr };
-    return ans;
+  if (pyEnv.charts[fnName] && fnName != "Main") return yield* runChart(fnName, args, kwargs);
+  if (fnName == "input") {
+    const prompt = args.length ? pyStr(args[0]) : "";
+    const answer = yield { input: prompt };
+    return answer;
   }
-  if (nm == "print") {
-    const sep = kw.sep !== undefined && kw.sep !== null ? pyStr(kw.sep) : " ",
-      end = kw.end !== undefined && kw.end !== null ? pyStr(kw.end) : "\n";
-    pyEnv.out(args.map(pyStr).join(sep) + end);
+  if (fnName == "print") {
+    const separator = kwargs.sep !== undefined && kwargs.sep !== null ? pyStr(kwargs.sep) : " ",
+      end = kwargs.end !== undefined && kwargs.end !== null ? pyStr(kwargs.end) : "\n";
+    pyEnv.out(args.map(pyStr).join(separator) + end);
     return null;
   }
-  if (nm == "sorted") {
-    const r = toSeq(args[0]).slice().sort(sortKey);
-    if (kw.reverse && truthy(kw.reverse)) r.reverse();
-    return r;
+  if (fnName == "sorted") {
+    const sortedList = toSeq(args[0]).slice().sort(sortKey);
+    if (kwargs.reverse && truthy(kwargs.reverse)) sortedList.reverse();
+    return sortedList;
   }
-  if (nm == "enumerate" && kw.start !== undefined) args[1] = kw.start;
-  if (nm == "round" && kw.ndigits !== undefined) args[1] = kw.ndigits;
-  if (nm == "open" && kw.mode !== undefined) args[1] = kw.mode;
-  if (BUILTINS[nm]) return BUILTINS[nm](...args);
-  throw new PyError("NameError", `name '${nm}' is not defined`);
+  if (fnName == "enumerate" && kwargs.start !== undefined) args[1] = kwargs.start;
+  if (fnName == "round" && kwargs.ndigits !== undefined) args[1] = kwargs.ndigits;
+  if (fnName == "open" && kwargs.mode !== undefined) args[1] = kwargs.mode;
+  if (BUILTINS[fnName]) return BUILTINS[fnName](...args);
+  throw new PyError("NameError", `name '${fnName}' is not defined`);
 }
-function* assignTarget(t, v, F) {
-  if (t.k == "name") {
-    setVar(F, t.id, v);
+/** Stores a value in an assignment target: a variable, several variables (unpacking) or a list or dictionary item. */
+function* assignTarget(target, value, frame) {
+  if (target.k == "name") {
+    setVar(frame, target.id, value);
     return;
   }
-  if (t.k == "tuple" || t.k == "list") {
-    const s = toSeq(v);
-    if (s.length < t.a.length)
+  if (target.k == "tuple" || target.k == "list") {
+    const values = toSeq(value);
+    if (values.length < target.a.length)
       throw new PyError(
         "ValueError",
-        `not enough values to unpack (expected ${t.a.length}, got ${s.length})`,
+        `not enough values to unpack (expected ${target.a.length}, got ${values.length})`,
       );
-    if (s.length > t.a.length)
-      throw new PyError("ValueError", `too many values to unpack (expected ${t.a.length})`);
-    for (let i = 0; i < t.a.length; i++) yield* assignTarget(t.a[i], s[i], F);
+    if (values.length > target.a.length)
+      throw new PyError("ValueError", `too many values to unpack (expected ${target.a.length})`);
+    for (let index = 0; index < target.a.length; index++)
+      yield* assignTarget(target.a[index], values[index], frame);
     return;
   }
-  const o = yield* evalExpression(t.o, F);
-  const i = yield* evalExpression(t.i, F);
-  if (o instanceof PyDict) {
-    o.set(i, v);
+  const container = yield* evalExpression(target.o, frame);
+  const itemIndex = yield* evalExpression(target.i, frame);
+  if (container instanceof PyDict) {
+    container.set(itemIndex, value);
   } else {
-    if (!Array.isArray(o) || o.tup)
-      throw new PyError("TypeError", `'${typeName(o)}' object does not support item assignment`);
-    if (typeof i != "number")
-      throw new PyError("TypeError", `list indices must be integers, not ${typeName(i)}`);
-    let k = i;
-    if (k < 0) k += o.length;
-    if (k < 0 || k >= o.length)
+    if (!Array.isArray(container) || container.tup)
+      throw new PyError(
+        "TypeError",
+        `'${typeName(container)}' object does not support item assignment`,
+      );
+    if (typeof itemIndex != "number")
+      throw new PyError("TypeError", `list indices must be integers, not ${typeName(itemIndex)}`);
+    let position = itemIndex;
+    if (position < 0) position += container.length;
+    if (position < 0 || position >= container.length)
       throw new PyError("IndexError", "list assignment index out of range");
-    o[k] = v;
+    container[position] = value;
   }
-  if (t.o.k == "name") pyEnv.set(F, t.o.id, o);
+  if (target.o.k == "name") pyEnv.set(frame, target.o.id, container);
 }
-function* execStatement(s, F) {
-  switch (s.k) {
+/** Runs one Python statement. Returns { ret: value } for a return statement. */
+function* execStatement(stmt, frame) {
+  switch (stmt.k) {
     case "assign": {
-      const v = yield* evalExpression(s.value, F);
-      for (const t of s.targets) yield* assignTarget(t, v, F);
+      const value = yield* evalExpression(stmt.value, frame);
+      for (const target of stmt.targets) yield* assignTarget(target, value, frame);
       return;
     }
     case "aug": {
-      const c = yield* evalExpression(s.target, F);
-      const r = yield* evalExpression(s.value, F);
-      if (s.op == "+" && Array.isArray(c) && !c.tup && s.target.k == "name") {
-        c.push(...toSeq(r));
-        pyEnv.set(F, s.target.id, c);
+      const current = yield* evalExpression(stmt.target, frame);
+      const right = yield* evalExpression(stmt.value, frame);
+      if (stmt.op == "+" && Array.isArray(current) && !current.tup && stmt.target.k == "name") {
+        current.push(...toSeq(right));
+        pyEnv.set(frame, stmt.target.id, current);
         return;
       }
-      yield* assignTarget(s.target, arith(s.op, c, r), F);
+      yield* assignTarget(stmt.target, arith(stmt.op, current, right), frame);
       return;
     }
     case "expr":
-      yield* evalExpression(s.value, F);
+      yield* evalExpression(stmt.value, frame);
       return;
     case "pass":
       return;
     case "import": {
-      if (s.from) {
-        chkMod(s.from);
-        const ns = s.star ? MODULES[s.from].map((a) => [a, a]) : s.names || [];
-        for (const [a, al] of ns) bindQuiet(F, al, modAttr(s.from, a));
+      if (stmt.from) {
+        checkModule(stmt.from);
+        const names = stmt.star
+          ? MODULES[stmt.from].map((member) => [member, member])
+          : stmt.names || [];
+        for (const [memberName, alias] of names)
+          bindQuiet(frame, alias, moduleMember(stmt.from, memberName));
       } else
-        for (const [m, al] of s.mods || []) {
-          chkMod(m);
-          bindQuiet(F, al, new PyMod(m));
+        for (const [moduleName, memberAlias] of stmt.mods || []) {
+          checkModule(moduleName);
+          bindQuiet(frame, memberAlias, new PyMod(moduleName));
         }
       return;
     }
     case "global":
-      s.names.forEach((n) => F.glob.add(n));
+      stmt.names.forEach((name) => frame.glob.add(name));
       return;
     case "del":
-      for (const t of s.ts) {
-        if (t.k == "name") {
-          const sc = F.fn && !F.glob.has(t.id) && t.id in F.vars ? F.vars : pyEnv.G;
-          if (!(t.id in sc)) throw new PyError("NameError", `name '${t.id}' is not defined`);
-          delete sc[t.id];
+      for (const deleteTarget of stmt.ts) {
+        if (deleteTarget.k == "name") {
+          const scope =
+            frame.fn && !frame.glob.has(deleteTarget.id) && deleteTarget.id in frame.vars
+              ? frame.vars
+              : pyEnv.G;
+          if (!(deleteTarget.id in scope))
+            throw new PyError("NameError", `name '${deleteTarget.id}' is not defined`);
+          delete scope[deleteTarget.id];
         } else {
-          const o = yield* evalExpression(t.o, F);
-          const i = yield* evalExpression(t.i, F);
-          if (o instanceof PyDict) o.del(i);
-          else if (Array.isArray(o) && !o.tup) {
-            let k = numValue(i);
-            if (k < 0) k += o.length;
-            if (k < 0 || k >= o.length)
+          const container = yield* evalExpression(deleteTarget.o, frame);
+          const index = yield* evalExpression(deleteTarget.i, frame);
+          if (container instanceof PyDict) container.del(index);
+          else if (Array.isArray(container) && !container.tup) {
+            let position = numValue(index);
+            if (position < 0) position += container.length;
+            if (position < 0 || position >= container.length)
               throw new PyError("IndexError", "list assignment index out of range");
-            o.splice(k, 1);
+            container.splice(position, 1);
           } else
-            throw new PyError("TypeError", `'${typeName(o)}' object doesn't support item deletion`);
-          if (t.o.k == "name") pyEnv.set(F, t.o.id, o);
+            throw new PyError(
+              "TypeError",
+              `'${typeName(container)}' object doesn't support item deletion`,
+            );
+          if (deleteTarget.o.k == "name") pyEnv.set(frame, deleteTarget.o.id, container);
         }
       }
       return;
     case "return": {
-      const v = s.value ? yield* evalExpression(s.value, F) : null;
-      return { ret: v };
+      const returnValue = stmt.value ? yield* evalExpression(stmt.value, frame) : null;
+      return { ret: returnValue };
     }
     case "break":
     case "continue":
       throw new PyError(
         "SyntaxError",
-        `'${s.k}' can't go inside a flowchart block - draw the arrow to where the loop goes next instead`,
+        `'${stmt.k}' can't go inside a flowchart block - draw the arrow to where the loop goes next instead`,
       );
     default:
       throw new PyError(
         "SyntaxError",
-        `'${s.k}' can't go inside a block - draw it with arrows instead`,
+        `'${stmt.k}' can't go inside a block - draw it with arrows instead`,
       );
   }
 }
 const PARSE_CACHE = new Map();
-function cachedParse(key, fn) {
-  if (!PARSE_CACHE.has(key)) {
+/** Parses text once and remembers the result (or the error), so blocks are not parsed again on every step. */
+function cachedParse(cacheKey, parse) {
+  if (!PARSE_CACHE.has(cacheKey)) {
     try {
-      PARSE_CACHE.set(key, { v: fn() });
-    } catch (e) {
-      PARSE_CACHE.set(key, { e });
+      PARSE_CACHE.set(cacheKey, { v: parse() });
+    } catch (error) {
+      PARSE_CACHE.set(cacheKey, { e: error });
     }
     if (PARSE_CACHE.size > 3000) PARSE_CACHE.clear();
   }
-  const r = PARSE_CACHE.get(key);
-  if (r.e) throw r.e;
-  return r.v;
+  const cached = PARSE_CACHE.get(cacheKey);
+  if (cached.e) throw cached.e;
+  return cached.v;
 }
-const normaliseIO = (l) => {
-  let m;
-  l = l.trim();
-  if ((m = /^INPUT\s+(\w+)$/i.exec(l))) return `${m[1]} = input()`;
-  if (!/^print\s*\(/.test(l) && (m = /^(?:OUTPUT|PRINT)\s+(.+)$/i.exec(l))) return `print(${m[1]})`;
-  return l;
+/** Lets a block say OUTPUT x or INPUT x (pseudocode style) as well as print(x) and x = input(). */
+const normaliseIO = (line) => {
+  let match;
+  line = line.trim();
+  if ((match = /^INPUT\s+(\w+)$/i.exec(line))) return `${match[1]} = input()`;
+  if (!/^print\s*\(/.test(line) && (match = /^(?:OUTPUT|PRINT)\s+(.+)$/i.exec(line)))
+    return `print(${match[1]})`;
+  return line;
 };
-const normaliseCondition = (t) => {
-  t = (t || "")
+/** Tidies a decision's condition: removes a trailing "?" and turns a single = into ==. */
+const normaliseCondition = (text) => {
+  text = (text || "")
     .trim()
     .replace(/\?\s*$/, "")
     .trim();
-  let o = "",
-    d = 0,
-    q = null;
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (q) {
-      o += c;
-      if (c == "\\") {
-        o += t[++i] || "";
+  let result = "",
+    depth = 0,
+    quote = null;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quote) {
+      result += char;
+      if (char == "\\") {
+        result += text[++index] || "";
         continue;
       }
-      if (c == q) q = null;
+      if (char == quote) quote = null;
       continue;
     }
-    if (c == '"' || c == "'") {
-      q = c;
-      o += c;
+    if (char == '"' || char == "'") {
+      quote = char;
+      result += char;
       continue;
     }
-    if ("([{".includes(c)) d++;
-    if (")]}".includes(c)) d--;
-    if (c == "=" && d == 0 && !"<>=!".includes(t[i - 1] || "") && t[i + 1] != "=") {
-      o += "==";
+    if ("([{".includes(char)) depth++;
+    if (")]}".includes(char)) depth--;
+    if (
+      char == "=" &&
+      depth == 0 &&
+      !"<>=!".includes(text[index - 1] || "") &&
+      text[index + 1] != "="
+    ) {
+      result += "==";
       continue;
     }
-    o += c;
+    result += char;
   }
-  return o;
+  return result;
 };
 const BLOCK_KIND_NAMES = {
   gT: "Terminator",
@@ -463,102 +519,109 @@ const BLOCK_KIND_NAMES = {
   gS: "Subroutine",
   gF: "File",
 };
-function blockStmts(n) {
-  const txt = (n.tx || "")
+/** The Python statements inside one flowchart block. Loops and ifs are not allowed in a block. */
+function blockStatements(block) {
+  const code = (block.tx || "")
     .split("\n")
-    .map((l) => (n.t == "gIO" ? normaliseIO(l) : l.trim()))
+    .map((line) => (block.t == "gIO" ? normaliseIO(line) : line.trim()))
     .filter(Boolean)
     .join("\n");
-  return cachedParse("b:" + txt, () => {
-    const P = parsePython(txt);
-    P.body.forEach((s) => {
-      if (["if", "while", "for", "def"].includes(s.k))
+  return cachedParse("b:" + code, () => {
+    const parsed = parsePython(code);
+    parsed.body.forEach((stmt) => {
+      if (["if", "while", "for", "def"].includes(stmt.k))
         throw new PyError(
           "SyntaxError",
-          `an '${s.k}' can't go inside a ${BLOCK_KIND_NAMES[n.t]} block - use a Decision block and arrows`,
+          `an '${stmt.k}' can't go inside a ${BLOCK_KIND_NAMES[block.t]} block - use a Decision block and arrows`,
         );
     });
-    return P.body;
+    return parsed.body;
   });
 }
-function splitTop(s) {
-  const r = [];
-  let d = 0,
-    q = null,
+/** Splits text at commas that are not inside brackets or quotes. */
+function splitTopLevelCommas(text) {
+  const parts = [];
+  let depth = 0,
+    quote = null,
     cur = "";
-  for (const c of s) {
-    if (q) {
-      cur += c;
-      if (c == q) q = null;
+  for (const char of text) {
+    if (quote) {
+      cur += char;
+      if (char == quote) quote = null;
       continue;
     }
-    if (c == '"' || c == "'") {
-      q = c;
-      cur += c;
+    if (char == '"' || char == "'") {
+      quote = char;
+      cur += char;
       continue;
     }
-    if ("([{".includes(c)) d++;
-    if (")]}".includes(c)) d--;
-    if (c == "," && d == 0) {
-      r.push(cur);
+    if ("([{".includes(char)) depth++;
+    if (")]}".includes(char)) depth--;
+    if (char == "," && depth == 0) {
+      parts.push(cur);
       cur = "";
       continue;
     }
-    cur += c;
+    cur += char;
   }
-  if (cur.trim()) r.push(cur);
-  return r.map((x) => x.trim()).filter(Boolean);
+  if (cur.trim()) parts.push(cur);
+  return parts.map((part) => part.trim()).filter(Boolean);
 }
-const fnParams = (tx) => {
-  const m = /^\s*(?:def\s+)?\w+\s*\(([\s\S]*)\)\s*(?:->[^:]*)?:?\s*$/.exec(tx || "");
-  return m ? splitTop(m[1]) : [];
+/** The parameter names in a subroutine's Start block, e.g. "add(a, b)" gives ["a", "b"]. */
+const fnParams = (text) => {
+  const match = /^\s*(?:def\s+)?\w+\s*\(([\s\S]*)\)\s*(?:->[^:]*)?:?\s*$/.exec(text || "");
+  return match ? splitTopLevelCommas(match[1]) : [];
 };
-const startName = (tx) => {
-  const m = /^\s*(?:def\s+)?(\w+)\s*\(/.exec(tx || "");
-  return m ? m[1] : null;
+/** The subroutine name in a Start block, e.g. "add(a, b)" gives "add". */
+const startName = (text) => {
+  const match = /^\s*(?:def\s+)?(\w+)\s*\(/.exec(text || "");
+  return match ? match[1] : null;
 };
-function* runChart(name, args, kw) {
-  kw = kw || {};
-  const FP = {};
-  const C = pyEnv.charts[name];
-  const st = C && (C.st || C.n.find((n) => n.t == "gT" && !n.e));
-  if (!st)
+/** Runs a chart (the main program or a subroutine) block by block, yielding after every block so the app can show each step. */
+function* runChart(name, args, kwargs) {
+  kwargs = kwargs || {};
+  const forLoopState = {};
+  const chart = pyEnv.charts[name];
+  const startBlock = chart && (chart.st || chart.n.find((block) => block.t == "gT" && !block.e));
+  if (!startBlock)
     throw new PyError(
       "FlowchartError",
       name == "Main"
         ? "the main program needs a Start block"
         : `the ${name} subroutine needs a Start block`,
     );
-  const F = { vars: {}, glob: new Set(), fn: name == "Main" ? null : name };
-  if (F.fn) {
-    const ps = fnParams(st.tx).map((r) => {
-      const m = /^(\w+)\s*(?::[^=]*)?(?:=\s*([\s\S]+))?$/.exec(r);
-      return m ? { n: m[1], d: m[2] ? m[2].trim() : null } : { n: r, d: null };
+  const frame = { vars: {}, glob: new Set(), fn: name == "Main" ? null : name };
+  if (frame.fn) {
+    const params = fnParams(startBlock.tx).map((paramText) => {
+      const match = /^(\w+)\s*(?::[^=]*)?(?:=\s*([\s\S]+))?$/.exec(paramText);
+      return match
+        ? { n: match[1], d: match[2] ? match[2].trim() : null }
+        : { n: paramText, d: null };
     });
-    if (args.length > ps.length)
+    if (args.length > params.length)
       throw new PyError(
         "TypeError",
-        `${name}() takes ${ps.length} argument${ps.length == 1 ? "" : "s"} but ${args.length} ${args.length == 1 ? "was" : "were"} given`,
+        `${name}() takes ${params.length} argument${params.length == 1 ? "" : "s"} but ${args.length} ${args.length == 1 ? "was" : "were"} given`,
       );
-    for (const k in kw)
-      if (!ps.some((q) => q.n == k))
-        throw new PyError("TypeError", `${name}() got an unexpected keyword argument '${k}'`);
+    for (const key in kwargs)
+      if (!params.some((param) => param.n == key))
+        throw new PyError("TypeError", `${name}() got an unexpected keyword argument '${key}'`);
     if (++pyEnv.depth > 150)
       throw new PyError("RecursionError", "maximum recursion depth exceeded");
-    for (let i = 0; i < ps.length; i++) {
-      const q = ps[i];
-      let v;
-      if (i < args.length) v = args[i];
-      else if (q.n in kw) v = kw[q.n];
-      else if (q.d !== null) {
-        const ex = cachedParse("r:" + q.d, () => parsePython(q.d, "expr"));
-        v = yield* evalExpression(ex, { vars: {}, glob: new Set(), fn: null });
-      } else throw new PyError("TypeError", `${name}() is missing the argument '${q.n}'`);
-      F.vars[q.n] = v;
-      pyEnv.set(F, q.n, v);
+    for (let index = 0; index < params.length; index++) {
+      const paramInfo = params[index];
+      let value;
+      if (index < args.length) value = args[index];
+      else if (paramInfo.n in kwargs) value = kwargs[paramInfo.n];
+      else if (paramInfo.d !== null) {
+        const defaultExpr = cachedParse("r:" + paramInfo.d, () => parsePython(paramInfo.d, "expr"));
+        value = yield* evalExpression(defaultExpr, { vars: {}, glob: new Set(), fn: null });
+      } else throw new PyError("TypeError", `${name}() is missing the argument '${paramInfo.n}'`);
+      frame.vars[paramInfo.n] = value;
+      pyEnv.set(frame, paramInfo.n, value);
     }
   }
-  let cur = st;
+  let cur = startBlock;
   try {
     for (;;) {
       yield { step: 1, ch: name, id: cur.id, ln: cur.ln };
@@ -566,57 +629,59 @@ function* runChart(name, args, kw) {
       let port = "next";
       if (cur.t == "gT") {
         if (cur.e) {
-          const m = /^return\b\s*([\s\S]*)$/i.exec((cur.tx || "").trim());
-          if (m && m[1] && F.fn) {
-            const ex = cachedParse("r:" + m[1], () => parsePython(m[1], "expr"));
-            return yield* evalExpression(ex, F);
+          const returnMatch = /^return\b\s*([\s\S]*)$/i.exec((cur.tx || "").trim());
+          if (returnMatch && returnMatch[1] && frame.fn) {
+            const returnExpr = cachedParse("r:" + returnMatch[1], () =>
+              parsePython(returnMatch[1], "expr"),
+            );
+            return yield* evalExpression(returnExpr, frame);
           }
           return null;
         }
       } else if (cur.t == "gD") {
-        const c = normaliseCondition(cur.tx);
-        const ex = cachedParse("c:" + c, () => parsePython(c, "expr"));
-        port = truthy(yield* evalExpression(ex, F)) ? "yes" : "no";
-        if (cur.fr && pyEnv.mode == "code" && FP[cur.fv]) {
-          const pd = FP[cur.fv];
-          delete FP[cur.fv];
-          const sc = F.fn && !F.glob.has(cur.fv) ? F.vars : pyEnv.G;
+        const condition = normaliseCondition(cur.tx);
+        const conditionExpr = cachedParse("c:" + condition, () => parsePython(condition, "expr"));
+        port = truthy(yield* evalExpression(conditionExpr, frame)) ? "yes" : "no";
+        if (cur.fr && pyEnv.mode == "code" && forLoopState[cur.fv]) {
+          const saved = forLoopState[cur.fv];
+          delete forLoopState[cur.fv];
+          const scope = frame.fn && !frame.glob.has(cur.fv) ? frame.vars : pyEnv.G;
           if (port == "yes") {
-            if (cur.fr == "c") pyEnv.set(F, cur.fv, sc[cur.fv]);
+            if (cur.fr == "c") pyEnv.set(frame, cur.fv, scope[cur.fv]);
           } else {
-            if (pd.had) sc[cur.fv] = pd.old;
-            else delete sc[cur.fv];
+            if (saved.had) scope[cur.fv] = saved.old;
+            else delete scope[cur.fv];
           }
         }
       } else if (cur.fr && pyEnv.mode == "code") {
-        const sc = F.fn && !F.glob.has(cur.fv) ? F.vars : pyEnv.G,
-          had = cur.fv in sc;
-        FP[cur.fv] = { had, old: sc[cur.fv] };
-        const s0 = pyEnv.set;
+        const varScope = frame.fn && !frame.glob.has(cur.fv) ? frame.vars : pyEnv.G,
+          existed = cur.fv in varScope;
+        forLoopState[cur.fv] = { had: existed, old: varScope[cur.fv] };
+        const savedSet = pyEnv.set;
         pyEnv.set = () => {};
         try {
-          for (const s of blockStmts(cur)) {
-            const r = yield* execStatement(s, F);
-            if (r && "ret" in r) return r.ret;
+          for (const stmt of blockStatements(cur)) {
+            const result = yield* execStatement(stmt, frame);
+            if (result && "ret" in result) return result.ret;
           }
         } finally {
-          pyEnv.set = s0;
+          pyEnv.set = savedSet;
         }
       } else
-        for (const s of blockStmts(cur)) {
-          const r = yield* execStatement(s, F);
-          if (r && "ret" in r) return r.ret;
+        for (const blockStmt of blockStatements(cur)) {
+          const stmtResult = yield* execStatement(blockStmt, frame);
+          if (stmtResult && "ret" in stmtResult) return stmtResult.ret;
         }
-      const e = C.e.find((e) => e.f == cur.id && e.p == port);
-      if (!e)
+      const arrow = chart.e.find((edge) => edge.f == cur.id && edge.p == port);
+      if (!arrow)
         throw new PyError(
           "FlowchartError",
           `no ${port == "next" ? "" : port == "yes" ? "Yes " : "No "}arrow leaves this block`,
         );
-      cur = C.n.find((n) => n.id == e.t);
+      cur = chart.n.find((block) => block.id == arrow.t);
       if (!cur) throw new PyError("FlowchartError", "an arrow points to a block that isn't there");
     }
   } finally {
-    if (F.fn) pyEnv.depth--;
+    if (frame.fn) pyEnv.depth--;
   }
 }

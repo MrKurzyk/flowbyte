@@ -1,53 +1,61 @@
 /* FlowByte: Canvas zoom and undo / redo. */
 
 /* ---- canvas zoom ---- */
-function setZoom(z, cx, cy) {
-  const cv = $("#cv"),
-    old = zoom;
-  z = Math.max(0.3, Math.min(2.5, Math.round(z * 100) / 100));
-  if (z == old) return;
-  const r = cv.getBoundingClientRect(),
-    px = cx ?? r.width / 2,
-    py = cy ?? r.height / 2,
-    wx = (cv.scrollLeft + px) / old,
-    wy = (cv.scrollTop + py) / old;
-  zoom = z;
+/** Zooms the canvas to newZoom, keeping the point under (centreX, centreY) in the same place. */
+function setZoom(newZoom, centreX, centreY) {
+  const canvas = $("#cv"),
+    oldZoom = zoom;
+  newZoom = Math.max(0.3, Math.min(2.5, Math.round(newZoom * 100) / 100));
+  if (newZoom == oldZoom) return;
+  const rect = canvas.getBoundingClientRect(),
+    pointX = centreX ?? rect.width / 2,
+    pointY = centreY ?? rect.height / 2,
+    worldX = (canvas.scrollLeft + pointX) / oldZoom,
+    worldY = (canvas.scrollTop + pointY) / oldZoom;
+  zoom = newZoom;
   draw();
-  cv.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
-  cv.scrollLeft = wx * zoom - px;
-  cv.scrollTop = wy * zoom - py;
+  canvas.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
+  canvas.scrollLeft = worldX * zoom - pointX;
+  canvas.scrollTop = worldY * zoom - pointY;
   $("#zr").textContent = Math.round(zoom * 100) + "%";
 }
 $("#zi").onclick = () => setZoom(zoom * 1.2);
 $("#zo").onclick = () => setZoom(zoom / 1.2);
 $("#zr").onclick = () => setZoom(1);
 $("#zf").onclick = () => {
-  const cv = $("#cv");
+  const canvas = $("#cv");
   if (!flow.n.length) return setZoom(1);
-  const x0 = Math.min(...flow.n.map((n) => n.x)) - 20,
-    y0 = Math.min(...flow.n.map((n) => n.y)) - 40,
-    x1 = Math.max(...flow.n.map((n) => n.x + blockWidth)) + 20,
-    y1 = Math.max(...flow.n.map((n) => n.y + blockHeight(n))) + 30;
-  const z = Math.max(
+  const left = Math.min(...flow.n.map((node) => node.x)) - 20,
+    top = Math.min(...flow.n.map((node) => node.y)) - 40,
+    right = Math.max(...flow.n.map((node) => node.x + blockWidth)) + 20,
+    bottom = Math.max(...flow.n.map((node) => node.y + blockHeight(node))) + 30;
+  const fitZoom = Math.max(
     0.3,
-    Math.min(1.5, Math.min(cv.clientWidth / (x1 - x0), cv.clientHeight / (y1 - y0))),
+    Math.min(
+      1.5,
+      Math.min(canvas.clientWidth / (right - left), canvas.clientHeight / (bottom - top)),
+    ),
   );
-  if (Math.abs(z - zoom) > 0.001) {
-    zoom = Math.round(z * 100) / 100;
+  if (Math.abs(fitZoom - zoom) > 0.001) {
+    zoom = Math.round(fitZoom * 100) / 100;
     draw();
-    cv.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
+    canvas.style.backgroundSize = `${20 * zoom}px ${20 * zoom}px`;
     $("#zr").textContent = Math.round(zoom * 100) + "%";
   }
-  cv.scrollLeft = x0 * zoom;
-  cv.scrollTop = y0 * zoom;
+  canvas.scrollLeft = left * zoom;
+  canvas.scrollTop = top * zoom;
 };
 $("#cv").addEventListener(
   "wheel",
-  (e) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    e.preventDefault();
-    const r = $("#cv").getBoundingClientRect();
-    setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - r.left, e.clientY - r.top);
+  (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    const rect = $("#cv").getBoundingClientRect();
+    setZoom(
+      zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1),
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+    );
   },
   { passive: false },
 );
@@ -56,79 +64,86 @@ $("#cv").addEventListener(
 const HISTORY = { k: { u: [], r: [], cur: null }, g: { u: [], r: [], cur: null } };
 let historyTimer = null;
 let dirty = false;
-addEventListener("beforeunload", (e) => {
+addEventListener("beforeunload", (event) => {
   if (dirty) {
-    e.preventDefault();
-    e.returnValue = "";
+    event.preventDefault();
+    event.returnValue = "";
   }
 });
 try {
   Object.keys(localStorage)
-    .filter((k) => /^flow(byte|lab)-/.test(k))
-    .forEach((k) => localStorage.removeItem(k));
-} catch (e) {}
+    .filter((key) => /^flow(byte|lab)-/.test(key))
+    .forEach((key) => localStorage.removeItem(key));
+} catch (error) {}
 
+/** The undo history for the current mode (KS3 or GCSE). */
 const currentHistory = () => HISTORY[isGcse ? "g" : "k"],
-  snapKey = () =>
+  /** A text snapshot of the current flowchart (and code in GCSE mode), used for undo. */
+  snapshot = () =>
     JSON.stringify(
       isGcse
         ? { n: flow.n, e: flow.e, c: $("#code").value }
         : { n: flow.n, e: flow.e, v: flow.vars, mm: flow.mm },
     );
-function histSched() {
+/** Saves an undo snapshot shortly after the last change, so a burst of edits counts as one step. */
+function scheduleHistory() {
   clearTimeout(historyTimer);
-  historyTimer = setTimeout(histNow, 450);
+  historyTimer = setTimeout(saveHistoryNow, 450);
 }
-function histNow() {
+/** Saves an undo snapshot now, if anything has changed since the last one. */
+function saveHistoryNow() {
   if (!flow) return;
   if (blockDrag || selectBox || lampDragging || sensorDrag || dragInputIndex != null)
-    return histSched();
-  const H = currentHistory(),
-    k = snapKey();
-  if (k !== checkKey && !$("#chk").hidden) {
-    checkKey = k;
+    return scheduleHistory();
+  const history = currentHistory(),
+    snap = snapshot();
+  if (snap !== checkKey && !$("#chk").hidden) {
+    checkKey = snap;
     showCheck();
   }
-  if (H.cur === null) {
-    H.cur = k;
-    histBtns();
+  if (history.cur === null) {
+    history.cur = snap;
+    updateUndoButtons();
     return;
   }
-  if (k === H.cur) return;
-  H.u.push(H.cur);
-  if (H.u.length > 100) H.u.shift();
-  H.r = [];
-  H.cur = k;
-  histBtns();
+  if (snap === history.cur) return;
+  history.u.push(history.cur);
+  if (history.u.length > 100) history.u.shift();
+  history.r = [];
+  history.cur = snap;
+  updateUndoButtons();
   dirty = true;
 }
-function histReset() {
-  const H = currentHistory();
-  H.u = [];
-  H.r = [];
-  H.cur = null;
-  histNow();
+/** Clears the undo history, for example after loading a new flowchart. */
+function resetHistory() {
+  const history = currentHistory();
+  history.u = [];
+  history.r = [];
+  history.cur = null;
+  saveHistoryNow();
 }
-function histBtns() {
-  const H = currentHistory();
-  $("#undo").disabled = !H.u.length;
-  $("#redo").disabled = !H.r.length;
+/** Enables or disables the Undo and Redo buttons. */
+function updateUndoButtons() {
+  const history = currentHistory();
+  $("#undo").disabled = !history.u.length;
+  $("#redo").disabled = !history.r.length;
 }
-function histApply(k) {
-  const o = JSON.parse(k);
-  halt();
+/** Puts the flowchart back to a saved snapshot. */
+function restoreSnapshot(snap) {
+  const state = JSON.parse(snap);
+  stopRun();
   gcseStop();
-  flow.n = o.n;
-  flow.e = o.e;
+  flow.n = state.n;
+  flow.e = state.e;
   if (isGcse) {
-    $("#code").value = o.c;
+    $("#code").value = state.c;
     editorSync();
   } else {
-    flow.vars = o.v;
-    const ch = JSON.stringify(flow.mm) !== JSON.stringify(o.mm);
-    flow.mm = o.mm;
-    if (ch) mimicSetup();
-    varsUI();
+    flow.vars = state.v;
+    const mimicChanged = JSON.stringify(flow.mm) !== JSON.stringify(state.mm);
+    flow.mm = state.mm;
+    if (mimicChanged) setUpMimic();
+    renderVariables();
   }
   routeCache.k = "";
   selectedId = null;
@@ -137,46 +152,51 @@ function histApply(k) {
   draw();
   showInspector();
   clearTimeout(historyTimer);
-  currentHistory().cur = snapKey();
-  histBtns();
+  currentHistory().cur = snapshot();
+  updateUndoButtons();
 }
+/** Undoes the last change. */
 function undo() {
   clearTimeout(historyTimer);
-  histNow();
-  const H = currentHistory();
-  if (!H.u.length) {
+  saveHistoryNow();
+  const history = currentHistory();
+  if (!history.u.length) {
     setStatus("Nothing to undo.");
     return;
   }
-  H.r.push(H.cur);
-  H.cur = H.u.pop();
-  histApply(H.cur);
+  history.r.push(history.cur);
+  history.cur = history.u.pop();
+  restoreSnapshot(history.cur);
   setStatus("Undone.");
 }
+/** Redoes the last undone change. */
 function redo() {
   clearTimeout(historyTimer);
-  histNow();
-  const H = currentHistory();
-  if (!H.r.length) {
+  saveHistoryNow();
+  const history = currentHistory();
+  if (!history.r.length) {
     setStatus("Nothing to redo.");
     return;
   }
-  H.u.push(H.cur);
-  H.cur = H.r.pop();
-  histApply(H.cur);
+  history.u.push(history.cur);
+  history.cur = history.r.pop();
+  restoreSnapshot(history.cur);
   setStatus("Redone.");
 }
 $("#undo").onclick = undo;
 $("#redo").onclick = redo;
-addEventListener("keydown", (e) => {
-  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.body.classList.contains("home"))
+addEventListener("keydown", (event) => {
+  if (
+    /INPUT|SELECT|TEXTAREA/.test(event.target.tagName) ||
+    document.body.classList.contains("home")
+  )
     return;
-  const k = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && k == "z") {
-    e.preventDefault();
-    e.shiftKey ? redo() : undo();
-  } else if ((e.ctrlKey || e.metaKey) && k == "y") {
-    e.preventDefault();
+  const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && key == "z") {
+    event.preventDefault();
+    event.shiftKey ? redo() : undo();
+  } else if ((event.ctrlKey || event.metaKey) && key == "y") {
+    event.preventDefault();
     redo();
   }
 });

@@ -1,27 +1,32 @@
 /* FlowByte: Light and dark mode. */
 
 /* ---- light / dark mode ---- */
-const curTheme = () =>
+/** Returns "dark" or "light": the theme the page is showing right now. */
+const currentTheme = () =>
   document.documentElement.dataset.theme ||
   (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-function themeBtns() {
-  const t = curTheme();
-  document.querySelectorAll(".thb").forEach((b) => {
-    b.textContent = t == "dark" ? "☀" : "☾";
-    b.title = t == "dark" ? "Switch to light mode" : "Switch to dark mode";
-    b.setAttribute("aria-label", b.title);
+/** Updates the sun/moon theme buttons so they show the theme you would switch to. */
+function updateThemeButtons() {
+  const theme = currentTheme();
+  document.querySelectorAll(".thb").forEach((button) => {
+    button.textContent = theme == "dark" ? "☀" : "☾";
+    button.title = theme == "dark" ? "Switch to light mode" : "Switch to dark mode";
+    button.setAttribute("aria-label", button.title);
   });
 }
-function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  themeBtns();
+/** Switches the page to the given theme ("dark" or "light") and redraws the flowchart. */
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  updateThemeButtons();
   if (flow && !document.body.classList.contains("home")) draw();
 }
 document.documentElement.dataset.theme = "dark";
-themeBtns();
+updateThemeButtons();
 document
   .querySelectorAll(".thb")
-  .forEach((b) => (b.onclick = () => setTheme(curTheme() == "dark" ? "light" : "dark")));
+  .forEach(
+    (button) => (button.onclick = () => setTheme(currentTheme() == "dark" ? "light" : "dark")),
+  );
 try {
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeBtns);
-} catch (e) {}
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButtons);
+} catch (error) {}
