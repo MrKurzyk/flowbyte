@@ -810,15 +810,22 @@ function doCalc(block) {
   });
   showVariableValues();
 }
-/** Draws the Variables list (Advanced), with name and start value boxes. */
+/** Draws the Variables list, with name and start value boxes.
+    None of the mimics need variables, so the panel only shows once the flowchart has one. */
 function renderVariables() {
   scheduleHistory();
+  const hadPanel = !$("#vbox").hidden;
+  $("#vbox").hidden = !flow.vars.length;
+  if (hadPanel != !$("#vbox").hidden) {
+    layoutAside();
+    if (typeof fitAside == "function") fitAside();
+  }
   const list = $("#vlist");
   list.innerHTML = flow.vars.length
     ? flow.vars
         .map(
           (variable, index) =>
-            `<div class="vr"><input type="text" data-vk="${index}" value="${escapeHtml(variable.k)}" aria-label="Variable name" style="width:96px"><span class="mut">starts at</span><input type="number" data-vv="${index}" value="${variable.v}" aria-label="Starting value" style="width:72px"><b class="vn" title="Current value"></b><button data-vx="${index}" aria-label="Delete variable">✕</button></div>`,
+            `<div class="vr"><input type="text" data-vk="${index}" value="${escapeHtml(variable.k)}" aria-label="Variable name" style="width:72px"><span class="mut">starts at</span><input type="number" data-vv="${index}" value="${variable.v}" aria-label="Starting value" style="width:46px"><b class="vn" title="Current value"></b><button data-vx="${index}" aria-label="Delete variable">✕</button></div>`,
         )
         .join("")
     : `<div class="mut" style="padding:8px">No variables yet. Add one, then use it in a Process or Decision block.</div>`;
@@ -882,7 +889,8 @@ function renameVar(index, newName) {
   draw();
   showInspector();
 }
-$("#addv").onclick = () => {
+/** Adds a new variable called var1, var2, … and shows the Variables panel. */
+$("#addv").onclick = $("#advv").onclick = () => {
   let number = 1;
   while (flow.vars.some((variable) => variable.k == "var" + number)) number++;
   flow.vars.push({ k: "var" + number, v: 0 });

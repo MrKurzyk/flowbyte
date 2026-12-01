@@ -138,7 +138,6 @@ addEventListener("keydown", (event) => {
 /** Opens or closes the Advanced shapes section (KS3). */
 function setAdvancedOpen(open) {
   $("#adv").hidden = !open;
-  $("#vbox").hidden = !open;
   layoutAside();
   $("#advt").setAttribute("aria-expanded", open);
 }

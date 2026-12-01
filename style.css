@@ -1456,7 +1456,9 @@ section.box {
 }
 .vn {
   font-weight: 700;
-  min-width: 48px;
+}
+#vlist .vr button {
+  margin-left: auto;
 }
 .float {
   position: fixed;
