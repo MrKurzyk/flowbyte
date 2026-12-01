@@ -1,7 +1,8 @@
 /* FlowByte: Home screen, entering a mode, and starting the app. Loaded last. */
 
 /* ---- home screen ---- */
-$("#hinfo").onclick = () => $("#infod").showModal();
+/* The About button on the home screen and in the top bar both open the guide. */
+$("#hinfo").onclick = $("#ainfo").onclick = () => $("#infod").showModal();
 $("#infox").onclick = () => $("#infod").close();
 $("#infod").addEventListener("click", (event) => {
   if (event.target === $("#infod")) $("#infod").close();

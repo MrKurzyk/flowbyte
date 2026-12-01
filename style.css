@@ -2799,3 +2799,8 @@ body.asideEmpty aside {
   stroke-dasharray: 6 4;
   stroke-width: 2.5;
 }
+
+/* The About button in the top bar sits in line with the other buttons. */
+header .hinf {
+  position: static;
+}
