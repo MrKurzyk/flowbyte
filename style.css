@@ -2765,3 +2765,37 @@ body.asideEmpty aside {
   min-width: 0;
   margin: 0;
 }
+
+/* Practice: category tabs, hints and the dashed blocks to complete */
+.pcats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.pcats button {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.pcats button.on {
+  background: var(--hl);
+  color: var(--bg);
+  border-color: var(--hl);
+}
+.pcats button.on .mut {
+  color: inherit;
+  opacity: 0.75;
+}
+.phint {
+  font-size: 12.5px;
+  margin: 0 0 8px;
+}
+.phint summary {
+  cursor: pointer;
+  color: var(--hl);
+}
+.nd.blank > :first-child {
+  stroke: var(--hl);
+  stroke-dasharray: 6 4;
+  stroke-width: 2.5;
+}
