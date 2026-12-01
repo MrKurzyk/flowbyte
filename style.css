@@ -975,8 +975,46 @@ body.pflow #cbox {
   flex-basis: 100%;
   height: 0;
 }
-#popb #idm {
+/* KS3 decision pop-up: the question "Is ... ?" is the main thing; the decision type is small. */
+#popb .decq {
   flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #d99a00 14%, transparent);
+  border: 1px solid color-mix(in srgb, #d99a00 45%, transparent);
+}
+#popb .decq select,
+#popb .decq input {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+#popb .decq .nowrap {
+  white-space: nowrap;
+}
+#popb .decq select {
+  max-width: 140px;
+}
+#popb .dmode {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: var(--mut);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+#popb select.mini {
+  font-size: 12px;
+  padding: 2px 6px;
+  color: var(--mut);
+  background: transparent;
 }
 #popb #idel {
   width: 100%;

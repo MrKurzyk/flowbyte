@@ -1101,17 +1101,19 @@ function showInspector() {
       ...flow.mm.inps.filter((input) => input.an).map((input) => input.k),
       ...flow.vars.map((variable) => variable.k),
     ];
+    /* The kind of decision is a small, secondary choice under the question. */
+    const modeSelect = `<select id="idm" class="mini" aria-label="What the decision checks">${[
+      ["i", "Input ON/OFF"],
+      ["k", "Compare a value"],
+      ["c", "Condition (advanced)"],
+    ]
+      .map(
+        ([value, text]) =>
+          `<option value="${value}"${(block.m || "i") == value ? " selected" : ""}>${text}</option>`,
+      )
+      .join("")}</select>`;
     html =
-      `<select id="idm" aria-label="Decision type">${[
-        ["i", "Input ON/OFF"],
-        ["k", "Compare a value"],
-        ["c", "Condition (advanced)"],
-      ]
-        .map(
-          ([value, text]) =>
-            `<option value="${value}"${(block.m || "i") == value ? " selected" : ""}>${text}</option>`,
-        )
-        .join("")}</select> ` +
+      `<div class="decq">` +
       (block.m == "c"
         ? `Is <input type="text" id="idq" value="${escapeHtml(block.q || "")}" placeholder="e.g. count >= 3 and Button" aria-label="Condition" style="width:190px">?`
         : block.m == "k"
@@ -1125,13 +1127,14 @@ function showInspector() {
                 )
                 .join(
                   "",
-                )}</select> <input type="number" id="icx" value="${+block.cx || 0}" aria-label="Value" style="width:72px">?`
+                )}</select> <span class="nowrap"><input type="number" id="icx" value="${+block.cx || 0}" aria-label="Value" style="width:52px;padding-left:6px;padding-right:2px">?</span>`
             : `<span class="mut">Add a sensor or a variable first.</span>`
           : `Is <select id="ii" aria-label="Input">${optionsHtml(
               flow.mm.inps.filter((input) => !input.an).map((input) => input.k),
               block.i,
             )}</select> <select id="ion" aria-label="ON or OFF"><option value="0"${block.off ? "" : " selected"}>ON</option><option value="1"${block.off ? " selected" : ""}>OFF</option></select>?`) +
-      `<span class="nl"></span><span class="mut">Yes arrow leaves from the</span> <select id="ifl" aria-label="Side the Yes arrow leaves from"><option value="0"${block.fl ? "" : " selected"}>bottom</option><option value="1"${block.fl ? " selected" : ""}>right</option></select>`;
+      `</div><span class="mut">Yes arrow leaves from the</span> <select id="ifl" aria-label="Side the Yes arrow leaves from"><option value="0"${block.fl ? "" : " selected"}>bottom</option><option value="1"${block.fl ? " selected" : ""}>right</option></select>` +
+      `<span class="nl"></span><label class="dmode">Decision type ${modeSelect}</label>`;
   }
   if (block.t == "start" || block.t == "end")
     html = `<span class="mut">Terminator</span> <select id="it"><option value="start"${block.t == "start" ? " selected" : ""}>Start</option><option value="end"${block.t == "end" ? " selected" : ""}>End</option></select>${block.t == "start" ? ` <input type="text" id="inm" value="${escapeHtml(block.nm || "")}" placeholder="Main program" title="Leave empty for the main program, or type a name to make this a subprogram" aria-label="Subprogram name, empty for the main program" style="width:160px">` : ""}`;
