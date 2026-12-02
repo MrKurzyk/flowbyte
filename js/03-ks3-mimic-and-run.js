@@ -395,8 +395,20 @@ $("#step").onclick = () => {
   runOneBlock(true);
 };
 /* Stop button: stops the run and switches every output off. */
+/** Puts the mimic back to how it starts: every output off, every input at its starting value (sliders back to their defaults, switches off) and any moving parts back in place. */
+function resetMimic() {
+  liveOutputs = {};
+  liveInputs = {};
+  flow.mm.inps.forEach((input) => {
+    if (input.an) liveInputs[input.k] = input.v;
+  });
+  mimicTimers = {};
+  const mimic = MIMICS[flow.m];
+  if (mimic && mimic.init) mimic.init();
+  paintMimic();
+}
+/* Stop button: stops the run and resets the mimic (for example the water level back to 0, or back to daytime). */
 $("#stop").onclick = () => {
   stopRun("Stopped.");
-  liveOutputs = {};
-  paintMimic();
+  resetMimic();
 };
