@@ -3346,3 +3346,16 @@ html.bigtext #chbox .chc {
   min-width: 58px;
   height: 58px;
 }
+
+/* The Hide picture button on the mimic only shows in bigger text mode. */
+#mmin {
+  display: none;
+  margin-right: 6px;
+}
+html.bigtext #mmin {
+  display: inline-block;
+}
+html.bigtext #mbox.mini #mimic,
+html.bigtext #mbox.mini .mt {
+  display: none;
+}

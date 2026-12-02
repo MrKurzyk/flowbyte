@@ -61,6 +61,7 @@ function setBigText(on) {
         Math.min(maxAsideWidth(), Math.max(560, $("aside").offsetWidth)) + "px",
       );
   } else if (normalView) {
+    setMimicMinimised(false);
     setZoom(normalView.zoom, 0, 0);
     if (!isGcse && normalView.width) main.style.setProperty("--aw", normalView.width);
     else if (!isGcse) main.style.removeProperty("--aw");
@@ -76,3 +77,13 @@ document
     (button) =>
       (button.onclick = () => setBigText(!document.documentElement.classList.contains("bigtext"))),
   );
+
+/** Hides the mimic picture (true) or shows it again (false). Used in bigger text mode to make room for the challenges. */
+function setMimicMinimised(minimised) {
+  $("#mbox").classList.toggle("mini", minimised);
+  $("#mmin").textContent = minimised ? "Show picture" : "Hide picture";
+  $("#mmin").setAttribute("aria-expanded", !minimised);
+  if (typeof fitAside == "function") fitAside();
+}
+/* Hide picture / Show picture button on the mimic (bigger text mode only). */
+$("#mmin").onclick = () => setMimicMinimised(!$("#mbox").classList.contains("mini"));
