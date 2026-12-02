@@ -956,6 +956,15 @@ body.pflow #cbox {
 #svg .nd.drop {
   filter: drop-shadow(0 0 5px var(--acc)) drop-shadow(0 0 2px var(--acc));
 }
+/* A block being dragged over another block: it can't be dropped there. */
+#svg .nd.clash {
+  opacity: 0.6;
+  filter: drop-shadow(0 0 4px #d33) drop-shadow(0 0 2px #d33);
+}
+#ghost.clash g {
+  stroke: #d33;
+  fill: rgba(221, 51, 51, 0.15);
+}
 
 #chk .ch1 {
   display: flex;

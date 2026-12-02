@@ -16,7 +16,11 @@ document.querySelectorAll("[data-add]").forEach((button) => {
     if (event && event.detail === 0) {
       const countBefore = flow.n.length;
       SHAPE_BUTTON_HANDLERS[button.dataset.add]();
-      if (flow.n.length > countBefore) setStatus("Added. Drag it where you want it.");
+      if (flow.n.length > countBefore) {
+        settleBlocks([flow.n[flow.n.length - 1]]);
+        draw();
+        setStatus("Added. Drag it where you want it.");
+      }
     }
   };
 });
@@ -41,6 +45,21 @@ function ghostShapeSvg(kind) {
 function moveGhost(clientX, clientY) {
   ghost.style.left = clientX + "px";
   ghost.style.top = clientY + "px";
+  /* Show when the new shape would land on top of a block (it will be moved to the nearest space). */
+  let clash = false;
+  if (placing && isOverCanvas(clientX, clientY)) {
+    const rect = canvasSvg.getBoundingClientRect(),
+      height = placing.k == "dec" ? 60 : BLOCK_HEIGHT;
+    clash = blocksClash([
+      {
+        id: "ghost",
+        t: "",
+        x: Math.round(((clientX - rect.left) / zoom - blockWidth / 2) / 10) * 10,
+        y: Math.round(((clientY - rect.top) / zoom - height / 2) / 10) * 10,
+      },
+    ]);
+  }
+  ghost.classList.toggle("clash", clash);
 }
 /** True if the point (x, y) on the screen is over the flowchart canvas. */
 const isOverCanvas = (clientX, clientY) => {
@@ -69,6 +88,8 @@ function placeShapeAt(kind, clientX, clientY) {
   const node = flow.n[flow.n.length - 1];
   node.x = Math.max(0, Math.round((canvasX - blockWidth / 2) / 10) * 10);
   node.y = Math.max(0, Math.round((canvasY - blockHeight(node) / 2) / 10) * 10);
+  if (settleBlocks([node]))
+    setStatus("Blocks can’t go on top of each other, so it was put in the nearest space.");
   routeCache.k = "";
   draw();
   showInspector();

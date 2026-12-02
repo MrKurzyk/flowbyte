@@ -112,6 +112,71 @@ const COMPARE_OPS = { "<": "<", ">": ">", "=": "=", "!=": "≠", "<=": "≤", ">
       }
     return splitAt < 0 ? [text] : [text.slice(0, splitAt), text.slice(splitAt + 1)];
   };
+/* ---- keeping blocks apart ---- */
+/** The space kept between two blocks, so they never touch or overlap. */
+const BLOCK_GAP = 10;
+/** True if any of the moving blocks (shifted by dx, dy) overlaps a block that is not moving. */
+function blocksClash(moving, dx = 0, dy = 0) {
+  const movingIds = new Set(moving.map((block) => block.id));
+  return moving.some((block) => {
+    const left = block.x + dx,
+      top = block.y + dy,
+      height = blockHeight(block);
+    return flow.n.some(
+      (other) =>
+        !movingIds.has(other.id) &&
+        left < other.x + blockWidth + BLOCK_GAP &&
+        other.x < left + blockWidth + BLOCK_GAP &&
+        top < other.y + blockHeight(other) + BLOCK_GAP &&
+        other.y < top + height + BLOCK_GAP,
+    );
+  });
+}
+/**
+ * Blocks can pass over each other while being dragged, but are never left on top of another block:
+ * if they were dropped overlapping, they slide to the nearest free space. Returns true if they moved.
+ */
+function settleBlocks(moving) {
+  if (!moving.length || !blocksClash(moving)) return false;
+  const minX = Math.min(...moving.map((block) => block.x)),
+    minY = Math.min(...moving.map((block) => block.y));
+  /* Look in rings of grid squares around where they were dropped, closest first. */
+  for (let ring = 1; ring <= 150; ring++) {
+    let best = null;
+    for (let i = -ring; i <= ring; i++)
+      for (let j = -ring; j <= ring; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) != ring) continue;
+        const dx = i * 10,
+          dy = j * 10;
+        if (minX + dx < 0 || minY + dy < 0) continue;
+        const distance = Math.hypot(dx, dy);
+        if ((!best || distance < best.d) && !blocksClash(moving, dx, dy))
+          best = { dx, dy, d: distance };
+      }
+    if (best) {
+      moving.forEach((block) => {
+        block.x += best.dx;
+        block.y += best.dy;
+      });
+      routeCache.k = "";
+      return true;
+    }
+  }
+  return false;
+}
+/** Ends a block drag, moving the blocks off any block they were dropped on. */
+function finishBlockDrag() {
+  const drag = blockDrag;
+  blockDrag = null;
+  if (!drag) return;
+  canvasSvg.querySelectorAll(".nd.clash").forEach((blockEl) => blockEl.classList.remove("clash"));
+  const moving = drag.s.map((item) => item[0]),
+    moved = drag.s.some(([member, startX, startY]) => member.x != startX || member.y != startY);
+  if (moved && settleBlocks(moving)) {
+    draw();
+    setStatus("Blocks can’t go on top of each other, so it was moved to the nearest space.");
+  }
+}
 /** Shows a message in the status bar under the canvas. */
 const setStatus = (message) => ($("#st").textContent = message);
 /** The height of a block, which depends on how many lines of text it has. */
@@ -1636,6 +1701,12 @@ addEventListener("pointermove", (event) => {
     member.y = startY + dy;
   });
   draw();
+  /* While hovering over another block, show that it can't be dropped there. */
+  if (blocksClash(blockDrag.s.map((item) => item[0])))
+    blockDrag.s.forEach(([member]) => {
+      const blockEl = canvasSvg.querySelector(`.nd[data-id="${member.id}"]`);
+      if (blockEl) blockEl.classList.add("clash");
+    });
 });
 /** Letting go: finishes a dragged arrow, a block drag or a selection box. */
 addEventListener("pointerup", (event) => {
@@ -1654,7 +1725,7 @@ addEventListener("pointerup", (event) => {
     }
     return;
   }
-  blockDrag = null;
+  finishBlockDrag();
   if (selectBox) {
     selectBox = null;
     selectedId = selectedIds.size == 1 ? [...selectedIds][0] : null;

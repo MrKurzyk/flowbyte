@@ -19,7 +19,7 @@ $("#cv").addEventListener(
         z: zoom,
       };
       touchPan = null;
-      blockDrag = null;
+      finishBlockDrag();
       selectBox = null;
     }
   },
