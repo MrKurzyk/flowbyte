@@ -1276,18 +1276,33 @@ function showInspector() {
   onChange("#isb", (value) => (block.c = value));
   $("#idel").onclick = () => deleteBlock(block.id);
 }
+/** Where the student has dragged the edit popup to ({ left, top } in the flowchart panel), or null to place it beside the block. */
+let popupMovedTo = null,
+  popupDrag = null;
 /** Positions the block edit pop-up beside the selected blocks: to the right of the flowchart if there is room, otherwise beside or below the blocks, and always inside the canvas and window. */
 function placeEditPopup() {
   const popup = $("#bpop");
-  if (popup.hidden) return;
+  if (popup.hidden) {
+    popupMovedTo = null;
+    return;
+  }
   const selected = [...selectedIds].map(nodeById).filter(Boolean);
   if (!selected.length) {
     popup.hidden = true;
+    popupMovedTo = null;
     return;
   }
   const section = popup.offsetParent;
   if (!section) return;
   popup.style.width = Math.max(200, Math.min(320, $("#cv").clientWidth - 12)) + "px";
+  /* If the student has dragged the popup somewhere, keep it there (inside the flowchart panel). */
+  if (popupMovedTo) {
+    popup.style.left =
+      Math.max(0, Math.min(section.clientWidth - popup.offsetWidth, popupMovedTo.left)) + "px";
+    popup.style.top =
+      Math.max(0, Math.min(section.clientHeight - popup.offsetHeight, popupMovedTo.top)) + "px";
+    return;
+  }
   const sectionRect = section.getBoundingClientRect(),
     svgRect = canvasSvg.getBoundingClientRect(),
     canvasRect = $("#cv").getBoundingClientRect(),
@@ -1653,3 +1668,32 @@ addEventListener("keydown", (event) => {
     draw();
   }
 });
+
+/* The edit popup can be dragged by its title bar, so it never hides the part of the flowchart you need. */
+$("#bpop .ph").addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || event.target.closest("button")) return;
+  const popup = $("#bpop");
+  popupDrag = {
+    x: event.clientX,
+    y: event.clientY,
+    left: popup.offsetLeft,
+    top: popup.offsetTop,
+  };
+  $("#bpop .ph").setPointerCapture(event.pointerId);
+  popup.classList.add("moving");
+  event.preventDefault();
+});
+$("#bpop .ph").addEventListener("pointermove", (event) => {
+  if (!popupDrag) return;
+  popupMovedTo = {
+    left: popupDrag.left + event.clientX - popupDrag.x,
+    top: popupDrag.top + event.clientY - popupDrag.y,
+  };
+  placeEditPopup();
+});
+["pointerup", "pointercancel"].forEach((eventType) =>
+  $("#bpop .ph").addEventListener(eventType, () => {
+    popupDrag = null;
+    $("#bpop").classList.remove("moving");
+  }),
+);

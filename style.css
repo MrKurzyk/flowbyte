@@ -3574,3 +3574,20 @@ html.hc #home {
 :root.hc[data-theme="dark"] :is(button.pri, button.on, .p2qn.on, .chc.sel, .fsb.on) {
   color: #000;
 }
+
+/* The edit popup's title bar is a handle for dragging it around. */
+#bpop .ph {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+#bpop .ph .grip {
+  color: var(--mut);
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+#bpop.moving {
+  opacity: 0.92;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
