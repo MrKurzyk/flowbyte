@@ -301,6 +301,8 @@ $("#cp").onclick = () =>
       setStatus("Press Ctrl+C (or Cmd+C) to copy the link.");
     },
   );
+/* ✕ closes the link bar. */
+$("#svx").onclick = () => ($("#sv").hidden = true);
 /* Open button: opens a flowchart from a pasted link. */
 $("#lb").onclick = () => {
   const text = $("#ld").value.trim(),

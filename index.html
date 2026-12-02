@@ -17,7 +17,7 @@
     <meta name="description" content="FlowByte: build flowcharts to control animated mimics (KS3) and convert between Python and flowcharts (GCSE, OCR J277)." />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
-    <link rel="stylesheet" href="style.css?v=a6dc66ae" />
+    <link rel="stylesheet" href="style.css?v=2853cba3" />
   </head>
   <body>
     <div id="home">
@@ -446,8 +446,8 @@
       ><input id="ld" placeholder="Paste a saved link to open it" aria-label="Saved link" /><button
         id="lb"
       >
-        Open
-      </button>
+        Open</button
+      ><button id="svx" title="Close" aria-label="Close the link bar">✕</button>
       <details id="tsk" class="k3">
         <summary>For teachers: make a task link</summary>
         <div class="tr">
@@ -536,7 +536,7 @@
           ><button id="chkb" title="Look for common mistakes in your flowchart">✓ Check</button
           ><span class="sep" aria-hidden="true"></span
           ><label class="mut spl"
-            >Speed
+            ><span class="tlab">Speed</span>
             <input
               id="spd"
               type="range"
@@ -545,8 +545,11 @@
               step="0.5"
               value="1"
               aria-label="Speed" /></label
-          ><span class="sp"></span><button id="undo" title="Undo (Ctrl+Z)" disabled>↶ Undo</button
-          ><button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button>
+          ><span class="sp"></span
+          ><button id="undo" title="Undo (Ctrl+Z)" disabled>↶<span class="tlab"> Undo</span></button
+          ><button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>
+            ↷<span class="tlab"> Redo</span>
+          </button>
         </div>
         <div id="insp"></div>
         <div id="chk" hidden role="dialog" aria-labelledby="chkh">
@@ -763,12 +766,12 @@
     </div>
     <script src="js/01-setup-and-mimics.js?v=bca6ff93"></script>
     <script src="js/02-ks3-editor.js?v=4f7df16a"></script>
-    <script src="js/03-ks3-mimic-and-run.js?v=7b572ae4"></script>
-    <script src="js/04-save-links.js?v=22e9baf8"></script>
+    <script src="js/03-ks3-mimic-and-run.js?v=fa9ad66c"></script>
+    <script src="js/04-save-links.js?v=5203d48a"></script>
     <script src="js/05-touch.js?v=ffde7107"></script>
     <script src="js/06-challenge-checks.js?v=356ed3ce"></script>
     <script src="js/07-ocr-erl.js?v=45b964ce"></script>
-    <script src="js/08-practice.js?v=1fc650c8"></script>
+    <script src="js/08-practice.js?v=ee8f04a2"></script>
     <script src="js/09-files-and-tasks.js?v=aaa7f2e1"></script>
     <script src="js/10-answers-and-bugs.js?v=04bf758c"></script>
     <script src="js/11-check.js?v=486acefc"></script>

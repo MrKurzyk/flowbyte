@@ -684,6 +684,11 @@ body.pflow #cbox {
 #pans {
   width: 100%;
   box-sizing: border-box;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
   font:
     13px/1.5 ui-monospace,
     Menlo,
@@ -1655,6 +1660,10 @@ pre {
 }
 #sv[hidden] {
   display: none;
+}
+#svx {
+  padding: 6px 10px;
+  color: var(--mut);
 }
 #tsk {
   flex-basis: 100%;
@@ -3118,6 +3127,7 @@ body.p2mode #home {
 .p2grid input,
 .p2grid select {
   width: 100%;
+  box-sizing: border-box;
   min-width: 70px;
   padding: 5px 8px;
 }
@@ -3440,7 +3450,9 @@ html.bigtext #mbox.mini .mt {
   background: var(--bg);
 }
 .dopt input {
-  margin-top: 3px;
+  flex: none;
+  margin: 1px 0 0;
+  padding: 0;
   width: 18px;
   height: 18px;
   accent-color: var(--acc);
@@ -3613,6 +3625,11 @@ html.hc #home {
     transparent 1.3px
   );
 }
+/* High contrast: the chosen Main / Bonus / Bugs tab is shown inverted so it stands out. */
+html.hc .cht button.on {
+  background: var(--ink);
+  color: var(--bg) !important;
+}
 /* In dark high contrast the blue is light, so text on blue buttons is black. */
 :root.hc[data-theme="dark"] :is(button.pri, button.on, .p2qn.on, .chc.sel, .fsb.on) {
   color: #000;
@@ -3679,5 +3696,26 @@ body.asideoff #asidet {
 @media (max-width: 860px) {
   #asidet {
     display: none;
+  }
+}
+
+/* Smaller laptops and tablets: tighter header and toolbar so they stay on one row. */
+@media (max-width: 1180px) {
+  header {
+    gap: 6px;
+    padding: 10px;
+  }
+  header button,
+  header select {
+    padding: 6px 8px;
+  }
+  #mm {
+    max-width: 170px;
+  }
+  .tlab {
+    display: none;
+  }
+  #spd {
+    width: 80px;
   }
 }

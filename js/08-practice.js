@@ -1050,12 +1050,12 @@ function renderPractice() {
   } else if (question.k == "error") {
     html += `<div class="perr"><label>Line <input id="pline" type="number" min="1" inputmode="numeric" aria-label="Line number with the mistake"></label><label class="grow">Corrected line <input id="pfix" spellcheck="false" autocomplete="off" aria-label="Corrected line"></label></div><p class="mut" style="margin:0;font-size:12.5px">The program is in the Python box. You can run it to see what goes wrong.</p>`;
   } else if (question.k == "pred")
-    html += `<textarea id="pans" rows="4" spellcheck="false" placeholder="Type the output here, one line per line" aria-label="Your predicted output"></textarea>`;
+    html += `<textarea id="pans" rows="4" spellcheck="false" placeholder="Type the output exactly as it would appear, one line at a time" aria-label="Your predicted output"></textarea>`;
   else {
     const cols = [...result.tr.cols, "OUTPUT"];
     html += `<div class="ptw"><table class="pt"><thead><tr>${cols.map((column) => `<th>${escapeHtml(column == "OUTPUT" ? "Output" : column)}</th>`).join("")}</tr></thead><tbody>${Array.from({ length: Math.max(result.tr.rows.length + 2, 4) }, (row, rowIndex) => `<tr>${cols.map((heading, columnIndex) => `<td><input data-r="${rowIndex}" data-c="${columnIndex}" aria-label="${escapeHtml(heading)} row ${rowIndex + 1}" autocomplete="off"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
-  html += `<p id="pres" class="pres" hidden></p><div class="pf"><button class="pri" id="pchk">Check</button><button id="pshow">Show answer</button><span class="sp"></span><button id="pprev" aria-label="Previous question">←</button><button id="pnext">Next →</button></div>`;
+  html += `<p id="pres" class="pres" hidden></p><div class="pf"><button class="pri" id="pchk">Check</button><button id="pshow">Show answer</button><span class="sp"></span><button id="pprev" aria-label="Previous question">← Previous</button><button id="pnext">Next →</button></div>`;
   $("#pbody").innerHTML = html;
   $("#ptit").textContent =
     PRACTICE_CATEGORIES.find(([kind]) => kind == question.k)[1] +

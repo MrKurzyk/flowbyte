@@ -129,10 +129,13 @@ const maxAsideWidth = () =>
 function toggleMimicPopOut() {
   const panel = $("#mbox");
   if (!mimicFloating) {
-    const rect = panel.getBoundingClientRect();
-    panel.style.left = clamp(rect.left, 8, innerWidth - 260) + "px";
-    panel.style.top = clamp(rect.top, 8, innerHeight - 120) + "px";
-    panel.style.setProperty("--fw", clamp(rect.width, 240, innerWidth - 16) + "px");
+    /* It floats over the top-right corner of the flowchart, so the challenges stay in view. */
+    const rect = panel.getBoundingClientRect(),
+      canvasRect = $("#cv").getBoundingClientRect(),
+      width = clamp(rect.width, 240, Math.min(420, innerWidth - 16));
+    panel.style.left = clamp(canvasRect.right - width - 16, 8, innerWidth - width - 8) + "px";
+    panel.style.top = clamp(canvasRect.top + 12, 8, innerHeight - 120) + "px";
+    panel.style.setProperty("--fw", width + "px");
   } else {
     panel.style.left = panel.style.top = "";
     panel.style.removeProperty("--fw");
