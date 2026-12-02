@@ -1038,6 +1038,8 @@ const PAPER2_QUESTIONS = [
 /** Tidies a typed answer for comparing: lower case, single spaces, and lists written the same way. */
 const paper2Tidy = (text) => {
   const tidy = String(text ?? "").trim();
+  /* A decimal is compared by value, so 3.0 = 3 and 2.50 = 2.5 (binary like 0101 is left alone). */
+  if (/^-?\d+\.\d+$/.test(tidy)) return String(+tidy);
   /* A list of numbers can be written with commas, spaces or brackets: "[2, 5, 1]" = "2 5 1". */
   if (/^[\[(]?\s*-?\d+(\.\d+)?([\s,]+-?\d+(\.\d+)?)+\s*[\])]?$/.test(tidy))
     return tidy.match(/-?\d+(\.\d+)?/g).join(", ");
@@ -1066,7 +1068,15 @@ function outputHas(output, expected, caseSensitive) {
     const wanted = caseSensitive ? piece : piece.toLowerCase(),
       escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
       pattern = /^-?\d+(\.\d+)?$/.test(wanted)
-        ? new RegExp("(?<![\\d.])" + escaped + "(\\.0+)?(?![\\d])", "g")
+        ? /* A number on its own: 5 matches 5 or 5.0 (2.5 matches 2.50), but not 15, 5.5 or -5. */
+          new RegExp(
+            "(?<![\\d.])" +
+              (wanted[0] == "-" ? "" : "(?<!(?:^|[^\\d])-)") +
+              escaped +
+              (wanted.includes(".") ? "0*" : "(\\.0+)?") +
+              "(?!\\d|\\.\\d)",
+            "g",
+          )
         : new RegExp(escaped, "g");
     pattern.lastIndex = from;
     const found = pattern.exec(text);
@@ -1228,7 +1238,7 @@ function runSql(query, table) {
         new RegExp(
           "^" +
             String(right(row))
-              .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+              .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
               .replace(/%/g, ".*")
               .replace(/_/g, ".") +
             "$",

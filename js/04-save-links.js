@@ -99,6 +99,78 @@ const NAME_MIGRATIONS = {
     At2: "LiftAt2",
   },
 };
+/* ---- checking a flowchart that came from a link ----
+   A link can be edited by hand, so everything in it is checked before it is used. */
+/** A block id with only safe characters (letters, digits, _, - and the ~ used for subprograms). */
+const safeId = (id) =>
+  String(id ?? "")
+    .replace(/[^\w~-]/g, "_")
+    .slice(0, 60);
+/** A name (input, output, variable or subprogram) with only letters, digits and _. */
+const safeName = (name, maxLength = 40) =>
+  String(name ?? "")
+    .replace(/\W/g, "")
+    .slice(0, maxLength);
+const KS3_BLOCK_TYPES = new Set(["start", "end", "out", "wait", "dec", "sub"]);
+/** Keeps only valid arrows: known ports, and both ends on blocks that exist. */
+function cleanEdges(edges, blocks) {
+  const ids = new Set(blocks.map((block) => block.id));
+  return (Array.isArray(edges) ? edges : [])
+    .filter((edge) => edge && typeof edge == "object" && ["next", "yes", "no"].includes(edge.p))
+    .map((edge) => ({ f: safeId(edge.f), p: edge.p, t: safeId(edge.t) }))
+    .filter((edge) => ids.has(edge.f) && ids.has(edge.t))
+    .slice(0, 2000);
+}
+/** Checks one KS3 chart from a link and keeps only valid blocks, settings and arrows. */
+function cleanKs3Chart(saved) {
+  const seen = new Set(),
+    blocks = [];
+  for (const node of Array.isArray(saved && saved.n) ? saved.n : []) {
+    if (!node || typeof node != "object" || !KS3_BLOCK_TYPES.has(node.t)) continue;
+    let id = safeId(node.id) || "b" + blocks.length;
+    while (seen.has(id)) id += "_";
+    seen.add(id);
+    const block = {
+      id,
+      t: node.t,
+      x: Math.min(20000, Math.max(0, safeNumber(node.x, 60))),
+      y: Math.min(20000, Math.max(0, safeNumber(node.y, 40))),
+    };
+    if (node.t == "start" && node.nm) block.nm = safeName(node.nm, 30);
+    if (node.t == "out") {
+      const settings = Array.isArray(node.o) ? node.o : node.a ? [{ a: node.a, v: node.v }] : [];
+      block.o = settings
+        .filter((setting) => setting && typeof setting == "object")
+        .slice(0, 20)
+        .map((setting) => ({ a: safeName(setting.a), v: !!setting.v }));
+    }
+    if (node.t == "wait") {
+      block.s = Math.min(3600, Math.max(0, safeNumber(node.s, 1)));
+      if (Array.isArray(node.calc))
+        block.calc = node.calc
+          .filter((calc) => calc && typeof calc == "object")
+          .slice(0, 10)
+          .map((calc) => ({ v: safeName(calc.v), x: String(calc.x ?? "").slice(0, 200) }));
+    }
+    if (node.t == "dec") {
+      if (node.m == "k") {
+        block.m = "k";
+        block.cv = safeName(node.cv);
+        block.co = Object.hasOwn(COMPARE_OPS, node.co) ? node.co : "<";
+        block.cx = safeNumber(node.cx, 0);
+      } else if (node.m == "c") {
+        block.m = "c";
+        block.q = String(node.q ?? "").slice(0, 200);
+      } else block.i = safeName(node.i);
+      if (node.off) block.off = true;
+      if (node.fl) block.fl = true;
+    }
+    if (node.t == "sub") block.c = safeName(node.c, 30);
+    blocks.push(block);
+    if (blocks.length >= 800) break;
+  }
+  return { n: blocks, e: cleanEdges(saved && saved.e, blocks) };
+}
 /** Updates flowcharts saved with old input and output names (from earlier versions) to the current names. */
 function migrateOldNames(saved) {
   const renames = NAME_MIGRATIONS[saved.m],
@@ -147,12 +219,25 @@ function loadFromLink(hash, fromAddressBar) {
     }
     if (isGcse) setMode(false);
     if (!decoded || !Array.isArray(decoded.n) || !Array.isArray(decoded.e)) throw 0;
-    flow = { m: MIMICS[decoded.m] ? decoded.m : "cross", n: decoded.n, e: decoded.e };
+    const mainChart = cleanKs3Chart(decoded);
+    flow = {
+      m: Object.hasOwn(MIMICS, decoded.m) ? decoded.m : "cross",
+      n: mainChart.n,
+      e: mainChart.e,
+    };
     /* The mimic itself always comes from the app, never from the link. */
     flow.mm = mimicModel(flow.m);
-    flow.cs = decoded.cs && typeof decoded.cs == "object" ? decoded.cs : {};
-    flow.act = decoded.act || "Main";
-    flow.vars = Array.isArray(decoded.vars) ? decoded.vars : [];
+    flow.cs = {};
+    if (decoded.cs && typeof decoded.cs == "object")
+      for (const chartName of Object.keys(decoded.cs).slice(0, 30)) {
+        const cleanName = safeName(chartName, 30);
+        if (cleanName) flow.cs[cleanName] = cleanKs3Chart(decoded.cs[chartName]);
+      }
+    flow.act = safeName(decoded.act || "Main", 30) || "Main";
+    flow.vars = (Array.isArray(decoded.vars) ? decoded.vars : [])
+      .filter((variable) => variable && safeName(variable.k))
+      .slice(0, 30)
+      .map((variable) => ({ k: safeName(variable.k), v: safeNumber(variable.v, 0) }));
     try {
       migrateOldNames(flow);
     } catch {}
@@ -160,7 +245,6 @@ function loadFromLink(hash, fromAddressBar) {
     flow.n.forEach((node) => {
       node.x = Math.round(node.x / 10) * 10;
       node.y = Math.round(node.y / 10) * 10;
-      if (node.t == "out" && !node.o) node.o = [{ a: node.a, v: node.v }];
     });
     $("#mm").value = flow.m;
     resetFlowchart();

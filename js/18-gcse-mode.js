@@ -262,12 +262,20 @@ function loadGcseExample() {
 /** The block types allowed in a GCSE flowchart. */
 const GCSE_BLOCK_TYPES = new Set(["gT", "gP", "gIO", "gD", "gS", "gF"]);
 /** Checks a GCSE flowchart from a save link and keeps only valid blocks and arrows. */
-const cleanGcseFlow = (saved) => ({
-  n: (Array.isArray(saved && saved.n) ? saved.n : [])
-    .filter((node) => node && GCSE_BLOCK_TYPES.has(node.t))
-    .slice(0, 800)
-    .map((node) => ({
-      id: String(node.id).slice(0, 60),
+function cleanGcseFlow(saved) {
+  const seen = new Set(),
+    blocks = (Array.isArray(saved && saved.n) ? saved.n : [])
+      .filter((node) => node && GCSE_BLOCK_TYPES.has(node.t))
+      .slice(0, 800)
+      .map((node, index) => {
+        let id = safeId(node.id) || "b" + index;
+        while (seen.has(id)) id += "_";
+        seen.add(id);
+        return { ...node, id };
+      });
+  return {
+    n: blocks.map((node) => ({
+      id: node.id,
       t: node.t,
       tx: String(node.tx ?? "").slice(0, 800),
       x: safeNumber(node.x, 30),
@@ -276,11 +284,9 @@ const cleanGcseFlow = (saved) => ({
       ...(node.fl ? { fl: true } : {}),
       ...(+node.ln > 0 ? { ln: +node.ln } : {}),
     })),
-  e: (Array.isArray(saved && saved.e) ? saved.e : [])
-    .filter((edge) => edge && ["next", "yes", "no"].includes(edge.p))
-    .slice(0, 2000)
-    .map((edge) => ({ f: String(edge.f), p: edge.p, t: String(edge.t) })),
-});
+    e: cleanEdges(saved && saved.e, blocks),
+  };
+}
 /** Loads a GCSE program from a save link: the code, every chart and the files. */
 function loadGcseFlow(saved) {
   const charts = {};

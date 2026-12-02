@@ -899,7 +899,7 @@ function renderVariables() {
     ? flow.vars
         .map(
           (variable, index) =>
-            `<div class="vr"><input type="text" data-vk="${index}" value="${escapeHtml(variable.k)}" aria-label="Variable name" style="width:72px"><span class="mut">starts at</span><input type="number" data-vv="${index}" value="${variable.v}" aria-label="Starting value" style="width:46px"><b class="vn" title="Current value"></b><button data-vx="${index}" aria-label="Delete variable">✕</button></div>`,
+            `<div class="vr"><input type="text" data-vk="${index}" value="${escapeHtml(variable.k)}" aria-label="Variable name" style="width:72px"><span class="mut">starts at</span><input type="number" data-vv="${index}" value="${+variable.v || 0}" aria-label="Starting value" style="width:46px"><b class="vn" title="Current value"></b><button data-vx="${index}" aria-label="Delete variable">✕</button></div>`,
         )
         .join("")
     : `<div class="mut" style="padding:8px">No variables yet. Add one, then use it in a Process or Decision block.</div>`;
@@ -1039,7 +1039,7 @@ function blockSvg(block) {
           : portSvg("yes", blockWidth / 2, blockHeight(block)) +
             portSvg("no", blockWidth, blockHeight(block) / 2)
         : portSvg("next", blockWidth / 2, blockHeight(block));
-  return `<g class="nd t-${block.t == "gT" ? (block.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[block.t] || block.t}${isGcse ? " gc" : ""}${classes}" data-id="${block.id}" transform="translate(${block.x},${block.y})">${selectedIds.has(block.id) ? `<g class="halo" aria-hidden="true">${shape}</g>` : ""}${shape}<text text-anchor="middle">${blockLines(
+  return `<g class="nd t-${block.t == "gT" ? (block.e ? "end" : "start") : { gD: "dec", gIO: "out", gP: "wait", gS: "sub", gF: "file" }[block.t] || block.t}${isGcse ? " gc" : ""}${classes}" data-id="${escapeHtml(block.id)}" transform="translate(${block.x},${block.y})">${selectedIds.has(block.id) ? `<g class="halo" aria-hidden="true">${shape}</g>` : ""}${shape}<text text-anchor="middle">${blockLines(
     block,
   )
     .map(
@@ -1704,7 +1704,7 @@ addEventListener("pointermove", (event) => {
   /* While hovering over another block, show that it can't be dropped there. */
   if (blocksClash(blockDrag.s.map((item) => item[0])))
     blockDrag.s.forEach(([member]) => {
-      const blockEl = canvasSvg.querySelector(`.nd[data-id="${member.id}"]`);
+      const blockEl = canvasSvg.querySelector(`.nd[data-id="${CSS.escape(member.id)}"]`);
       if (blockEl) blockEl.classList.add("clash");
     });
 });
