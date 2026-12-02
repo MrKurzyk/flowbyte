@@ -1114,7 +1114,7 @@ function showInspector() {
     showPopup = !!block || selectedIds.size > 1,
     popup = $("#bpop");
   $("#insp").innerHTML =
-    `<span class="mut">Tip: click a block to edit · drag from a ● dot to a block to join (or click the dot, then the block) · click an arrow to remove · drag on empty space to select several</span>`;
+    `<span class="mut tip">Tip: click a block to edit · drag from a ● dot to join · click an arrow to remove it · drag on empty space to select</span>`;
   popup.hidden = !showPopup;
   if (!showPopup) return;
   $("#popt").textContent =
@@ -1142,7 +1142,7 @@ function showInspector() {
     return;
   }
   if (!block) {
-    body.innerHTML = `<span class="mut">Tip: click a block to edit · click a ● dot then a block to join · click an arrow to remove · drag to select several</span>`;
+    body.innerHTML = `<span class="mut tip">Tip: click a block to edit · drag from a ● dot to join · click an arrow to remove it · drag on empty space to select</span>`;
     return;
   }
   const mimic = currentMimic(),

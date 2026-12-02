@@ -250,6 +250,37 @@ section.box .stb {
 section.box .stb #st {
   border-top: 0;
   flex: 1;
+  min-width: 0;
+  /* Long messages show two lines at most. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The tip stays on one line; if the canvas is narrow it is cut short with … */
+section.box #insp .tip {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Phones: the status message sits above the zoom buttons, and the long tip is hidden. */
+@media (max-width: 560px) {
+  section.box .stb {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 8px 6px 0;
+  }
+  section.box .stb #st {
+    flex-basis: 100%;
+    padding-bottom: 4px;
+  }
+  section.box .stb #zm {
+    margin-left: auto;
+  }
+  section.box #insp {
+    display: none;
+  }
 }
 #zm {
   display: flex;
@@ -1926,6 +1957,9 @@ body.gcse #tsk {
   }
   aside {
     margin-top: 12px;
+    /* On a narrow screen the page scrolls as a whole, so the side panel shows at its full height. */
+    overflow: visible;
+    min-height: auto;
   }
 }
 .seg {

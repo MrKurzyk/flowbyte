@@ -329,7 +329,7 @@ function codeToCharts(parsed, src) {
               pickValue = `${targetText} = ${listText}[${indexVar}]`;
               step = `${indexVar} = ${indexVar} + 1`;
             }
-            notes.add("for loops are drawn as counting loops, which is how flowcharts show them.");
+            notes.add("Each for loop is drawn as a counting loop, the way flowcharts show them.");
             const initBlock = makeBlock("gP", init, col, currentRow, stmt.ln, {
               fr: pickValue ? "h" : "i",
               fv: pickValue ? firstTarget + "_index" : target,

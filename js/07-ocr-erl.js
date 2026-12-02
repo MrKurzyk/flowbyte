@@ -483,7 +483,7 @@ function updateErl() {
   try {
     erlText = src.trim()
       ? pythonToErl(src)
-      : "// Write some Python (or build a flowchart and press Flowchart → Code) to see it in OCR Exam Reference Language.";
+      : "// Write some Python (or build a flowchart and press Make code) to see it in OCR Exam Reference Language.";
   } catch (error) {
     erlText =
       "// The Python has a problem, so it can’t be shown as pseudocode yet:\n// " +

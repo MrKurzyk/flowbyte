@@ -361,6 +361,8 @@ function runOneBlock(force) {
   }
   const port = block.t == "dec" ? (decision ? "yes" : "no") : "next",
     nextArrow = chart.e.find((edge) => edge.f == block.id && edge.p == port);
+  if (!nextArrow && block.t == "start" && chart.n.length == 1)
+    return stopRun("Add some blocks under Start and join them with arrows, then press Run.");
   if (!nextArrow)
     return stopRun(
       "Stopped: no arrow leaves “" +
