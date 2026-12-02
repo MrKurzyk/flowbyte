@@ -3528,41 +3528,42 @@ html.dys :is(#code, #hlp, #gut2, #erlv, .p2src, .p2out, pre, code, textarea, svg
   word-spacing: 0;
 }
 
-/* ---- High contrast: black and white with strong outlines, and colour-blind-safe status colours
-   (blue for Yes / passed, orange for No / not yet), which also differ in brightness. ---- */
+/* ---- High contrast: darker text, clearer outlines and colour-blind-safe status colours
+   (blue for Yes / passed, orange for No / not yet), which also differ in brightness.
+   It avoids pure black and white, which can glare, while keeping all text well above AAA contrast. ---- */
 :root.hc:not([data-theme="dark"]) {
-  --bg: #ffffff;
+  --bg: #eceff3;
   --panel: #ffffff;
-  --ink: #000000;
-  --mut: #1a1a1a;
-  --line: #000000;
+  --ink: #0b0f14;
+  --mut: #2e3440;
+  --line: #5a6472;
   --acc: #0047b3;
   --hl: #b35900;
   --ok: #0057a8;
 }
 :root.hc[data-theme="dark"] {
-  --bg: #000000;
-  --panel: #000000;
-  --ink: #ffffff;
-  --mut: #f0f0f0;
-  --line: #ffffff;
-  --acc: #66b3ff;
+  --bg: #0b0e13;
+  --panel: #161b22;
+  --ink: #f5f7fa;
+  --mut: #c9d1dc;
+  --line: #7d8796;
+  --acc: #6aaeff;
   --hl: #ffb000;
-  --ok: #66b3ff;
+  --ok: #6aaeff;
 }
 html.hc button,
 html.hc select,
 html.hc input,
 html.hc textarea,
 html.hc .box {
-  border-width: 2px;
+  border-width: 1.5px;
 }
 html.hc .nd > :is(rect, polygon, path):first-of-type {
-  stroke-width: 3;
+  stroke-width: 2.5;
 }
 html.hc .ed,
 html.hc .dir {
-  stroke-width: 3;
+  stroke-width: 2.25;
 }
 html.hc svg .yn.yy rect {
   fill: #0072b2;
@@ -3621,14 +3622,17 @@ html.hc .p2main,
 html.hc #home {
   background-image: radial-gradient(
     circle,
-    color-mix(in srgb, var(--line) 35%, transparent) 1px,
+    color-mix(in srgb, var(--line) 25%, transparent) 1px,
     transparent 1.3px
   );
 }
-/* High contrast: the chosen Main / Bonus / Bugs tab is shown inverted so it stands out. */
+/* High contrast: the chosen Main / Bonus / Bugs tab is filled with the accent colour so it stands out. */
 html.hc .cht button.on {
-  background: var(--ink);
-  color: var(--bg) !important;
+  background: var(--acc);
+  color: #fff !important;
+}
+:root.hc[data-theme="dark"] .cht button.on {
+  color: #000 !important;
 }
 /* In dark high contrast the blue is light, so text on blue buttons is black. */
 :root.hc[data-theme="dark"] :is(button.pri, button.on, .p2qn.on, .chc.sel, .fsb.on) {
