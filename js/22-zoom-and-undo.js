@@ -19,6 +19,7 @@ function setZoom(newZoom, centreX, centreY) {
   canvas.scrollTop = worldY * zoom - pointY;
   $("#zr").textContent = Math.round(zoom * 100) + "%";
 }
+/* Zoom in, zoom out, 100% and Fit buttons. */
 $("#zi").onclick = () => setZoom(zoom * 1.2);
 $("#zo").onclick = () => setZoom(zoom / 1.2);
 $("#zr").onclick = () => setZoom(1);
@@ -45,6 +46,7 @@ $("#zf").onclick = () => {
   canvas.scrollLeft = left * zoom;
   canvas.scrollTop = top * zoom;
 };
+/* Ctrl + mouse wheel zooms the canvas. */
 $("#cv").addEventListener(
   "wheel",
   (event) => {
@@ -62,8 +64,11 @@ $("#cv").addEventListener(
 
 /* ---- undo / redo ---- */
 const HISTORY = { k: { u: [], r: [], cur: null }, g: { u: [], r: [], cur: null } };
+/** The timer that saves an undo step shortly after a change. */
 let historyTimer = null;
+/** True when there are changes that have not been saved to a link. */
 let dirty = false;
+/* Warn before leaving the page with unsaved changes. */
 addEventListener("beforeunload", (event) => {
   if (dirty) {
     event.preventDefault();
@@ -74,7 +79,7 @@ try {
   Object.keys(localStorage)
     .filter((key) => /^flow(byte|lab)-/.test(key))
     .forEach((key) => localStorage.removeItem(key));
-} catch (error) {}
+} catch {}
 
 /** The undo history for the current mode (KS3 or GCSE). */
 const currentHistory = () => HISTORY[isGcse ? "g" : "k"],
@@ -83,7 +88,7 @@ const currentHistory = () => HISTORY[isGcse ? "g" : "k"],
     JSON.stringify(
       isGcse
         ? { n: flow.n, e: flow.e, c: $("#code").value }
-        : { n: flow.n, e: flow.e, v: flow.vars, mm: flow.mm },
+        : { n: flow.n, e: flow.e, v: flow.vars },
     );
 /** Saves an undo snapshot shortly after the last change, so a burst of edits counts as one step. */
 function scheduleHistory() {
@@ -93,12 +98,11 @@ function scheduleHistory() {
 /** Saves an undo snapshot now, if anything has changed since the last one. */
 function saveHistoryNow() {
   if (!flow) return;
-  if (blockDrag || selectBox || lampDragging || sensorDrag || dragInputIndex != null)
-    return scheduleHistory();
+  if (blockDrag || selectBox) return scheduleHistory();
   const history = currentHistory(),
     snap = snapshot();
-  if (snap !== checkKey && !$("#chk").hidden) {
-    checkKey = snap;
+  if (snap !== checkedFlowKey && !$("#chk").hidden) {
+    checkedFlowKey = snap;
     showCheck();
   }
   if (history.cur === null) {
@@ -140,9 +144,6 @@ function restoreSnapshot(snap) {
     editorSync();
   } else {
     flow.vars = state.v;
-    const mimicChanged = JSON.stringify(flow.mm) !== JSON.stringify(state.mm);
-    flow.mm = state.mm;
-    if (mimicChanged) setUpMimic();
     renderVariables();
   }
   routeCache.k = "";
@@ -183,8 +184,10 @@ function redo() {
   restoreSnapshot(history.cur);
   setStatus("Redone.");
 }
+/* Undo and Redo buttons. */
 $("#undo").onclick = undo;
 $("#redo").onclick = redo;
+/* Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. */
 addEventListener("keydown", (event) => {
   if (
     /INPUT|SELECT|TEXTAREA/.test(event.target.tagName) ||

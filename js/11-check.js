@@ -91,7 +91,7 @@ const SAFETY_RULES = {
   light: [],
 };
 /** The Check test run: presses every input in turn in virtual time, then reports outputs that never go off, safety problems, and inputs the flowchart never checks. */
-function testRunIssues(add, quoteBlock, neverOff) {
+function testRunIssues(add, neverOff) {
   if (isGcse || !flow.mm || !flow.n.some((block) => block.t != "start")) return;
   const inputs = flow.mm.inps.filter((input) => !input.auto),
     events = [];
@@ -159,11 +159,6 @@ function testRunIssues(add, quoteBlock, neverOff) {
     if (firstHit && seconds >= (minSeconds || 0.01))
       add(level, null, `In ${runName}: ${message} (first at ${Math.round(firstHit.t)} s)`);
   });
-  /** True if two snapshots have exactly the same outputs on. */
-  const sameOutputs = (first, second) =>
-    Object.keys({ ...first.o, ...second.o }).every(
-      (output) => !!first.o[output] == !!second.o[output],
-    );
   inputs.forEach((input) => {
     if ((MIMICS[flow.m].noCheck || []).includes(input.k)) return;
     if (!used.has(input.k) && flow.n.some((block) => block.t == "dec"))
@@ -186,8 +181,10 @@ function testRunIssues(add, quoteBlock, neverOff) {
     );
 }
 
+/** The blocks the Check panel has marked as having a problem. */
 var checkBadIds = new Set(),
-  checkKey = "";
+  /** The flowchart snapshot the Check panel was last worked out for. */
+  checkedFlowKey = "";
 /** Finds problems in the flowchart: missing arrows, unjoined blocks, empty decisions, fast flashing loops, plus the test run. Returns a list sorted errors first. */
 function checkIssues() {
   const issues = [],
@@ -197,7 +194,7 @@ function checkIssues() {
     /** The text of a block in quotes, for messages. */
     quoteBlock = (block) =>
       "“" +
-      ((isGcse ? gcseBlockLines(block).join(" ") : label(block)) || "this block")
+      ((isGcse ? gcseBlockLines(block).join(" ") : blockLabel(block)) || "this block")
         .replace(/\s+/g, " ")
         .slice(0, 40) +
       "”";
@@ -311,7 +308,7 @@ function checkIssues() {
       blockIds.forEach((id) => {
         if (!indexOf.has(id)) visit(id);
       });
-    } catch (loopError) {}
+    } catch {}
     loops.forEach((loop) => {
       const blocks = loop.map(nodeById);
       if (loop.length < 2 && !nextBlocks.get(loop[0]).includes(loop[0])) return;
@@ -366,14 +363,13 @@ function checkIssues() {
     try {
       testRunIssues(
         addIssue,
-        quoteBlock,
         new Set([...switchedOn].filter((output) => !switchedOff.has(output))),
       );
-    } catch (testRunError) {}
+    } catch {}
   } else if (!issues.length && charts.some((chart) => chart.name == "Main"))
     try {
       gcseTestRun(addIssue);
-    } catch (gcseRunError) {}
+    } catch {}
   const rank = { err: 0, warn: 1, tip: 2 };
   return issues.sort((first, second) => rank[first.l] - rank[second.l]);
 }
@@ -500,5 +496,6 @@ function hideCheck() {
   checkBadIds = new Set();
   draw();
 }
+/* Check button and the ✕ on the Check panel. */
 $("#chkb").onclick = () => ($("#chk").hidden ? showCheck() : hideCheck());
 $("#chkx").onclick = hideCheck;

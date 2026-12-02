@@ -186,13 +186,13 @@ function gcsePump(single) {
           "the program ran for a very long time - is there a loop that never ends?",
         );
       stepsThisTick++;
-      const fastMode = speed() >= 4;
+      const fastMode = runSpeed() >= 4;
       if (single || !fastMode || stepsThisTick >= 400) {
         gcseShow();
         if (!single)
           gcseRun.timer = setTimeout(
             () => gcsePump(false),
-            fastMode ? 0 : Math.round(650 / speed()),
+            fastMode ? 0 : Math.round(650 / runSpeed()),
           );
         return;
       }
@@ -236,6 +236,7 @@ function gcseDone() {
   traceRender();
   setStatus("Finished.");
 }
+/** Friendly names for the app's own error types. */
 const ERROR_NAMES = { NotSupported: "Not supported yet", FlowchartError: "Flowchart problem" };
 /** Shows an error in the console, with its line or block highlighted, in student-friendly words. */
 function gcseError(error, mode) {
@@ -265,7 +266,7 @@ function gcseError(error, mode) {
 
 /* ---- block text ---- */
 /** Splits text into lines of at most maxChars characters, breaking at spaces. */
-function wrapOne(text, maxChars) {
+function wrapOneLine(text, maxChars) {
   const out = [];
   let line = "";
   for (let word of text.split(" ")) {
@@ -289,7 +290,7 @@ function wrapOne(text, maxChars) {
 }
 /** Wraps several lines of text and cuts the result to maxLines, adding … if it had to cut. */
 function wrapLines(lines, maxChars, maxLines) {
-  let wrapped = lines.flatMap((line) => wrapOne(line, maxChars));
+  let wrapped = lines.flatMap((line) => wrapOneLine(line, maxChars));
   if (wrapped.length > maxLines) {
     wrapped = wrapped.slice(0, maxLines);
     wrapped[maxLines - 1] = wrapped[maxLines - 1].slice(0, maxChars - 1) + "…";
@@ -384,14 +385,16 @@ function gcseInspector(block, panel) {
       block.fl = flipSelect.value == "1";
       draw();
     };
-  $("#idel").onclick = () => delNode(block.id);
+  $("#idel").onclick = () => deleteBlock(block.id);
 }
 
 /* ---- syntax highlighting ---- */
-const HL_KEYWORDS =
+const HIGHLIGHT_KEYWORDS =
     /^(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/,
-  HL_CONSTANTS = /^(True|False|None)$/,
-  HL_BUILTINS = new Set([
+  /** Python constants, coloured in the code editor. */
+  HIGHLIGHT_CONSTANTS = /^(True|False|None)$/,
+  /** Built-in Python functions, coloured in the code editor. */
+  HIGHLIGHT_BUILTINS = new Set([
     "print",
     "input",
     "int",
@@ -434,13 +437,13 @@ function highlightPython(src) {
     else if (match[3]) out += `<span class="hn">${escapeHtml(match[3])}</span>`;
     else if (match[4]) {
       const word = match[4];
-      out += HL_KEYWORDS.test(word)
+      out += HIGHLIGHT_KEYWORDS.test(word)
         ? `<span class="hk">${word}</span>`
-        : HL_CONSTANTS.test(word)
+        : HIGHLIGHT_CONSTANTS.test(word)
           ? `<span class="hb">${word}</span>`
           : prev == "def"
             ? `<span class="hf">${word}</span>`
-            : HL_BUILTINS.has(word) &&
+            : HIGHLIGHT_BUILTINS.has(word) &&
                 /^\s*\(/.test(src.slice(TOKEN_RE.lastIndex, TOKEN_RE.lastIndex + 20))
               ? `<span class="hb">${word}</span>`
               : word;

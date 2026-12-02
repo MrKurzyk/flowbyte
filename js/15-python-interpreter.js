@@ -100,7 +100,7 @@ function* evalExpression(expr, frame) {
         if (typeof part == "string") text += part;
         else {
           const value = yield* evalExpression(part.e, frame);
-          text += fmtSpec(value, part.spec);
+          text += applyFormatSpec(value, part.spec);
         }
       }
       return text;
@@ -177,7 +177,7 @@ function* evalExpression(expr, frame) {
     case "bin": {
       const left = yield* evalExpression(expr.l, frame);
       const right = yield* evalExpression(expr.r, frame);
-      return arith(expr.op, left, right);
+      return arithmetic(expr.op, left, right);
     }
     case "bool": {
       const leftValue = yield* evalExpression(expr.l, frame);
@@ -375,7 +375,7 @@ function* execStatement(stmt, frame) {
         pyEnv.set(frame, stmt.target.id, current);
         return;
       }
-      yield* assignTarget(stmt.target, arith(stmt.op, current, right), frame);
+      yield* assignTarget(stmt.target, arithmetic(stmt.op, current, right), frame);
       return;
     }
     case "expr":
@@ -447,6 +447,7 @@ function* execStatement(stmt, frame) {
       );
   }
 }
+/** Parsed block text, so each block is only parsed once. */
 const PARSE_CACHE = new Map();
 /** Parses text once and remembers the result (or the error), so blocks are not parsed again on every step. */
 function cachedParse(cacheKey, parse) {
@@ -511,6 +512,7 @@ const normaliseCondition = (text) => {
   }
   return result;
 };
+/** The name of each GCSE block shape, for error messages. */
 const BLOCK_KIND_NAMES = {
   gT: "Terminator",
   gP: "Process",

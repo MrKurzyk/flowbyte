@@ -245,6 +245,7 @@ const MAIN_CHALLENGES = {
     },
   ],
 };
+/** The bonus challenges for each mimic (they use subprograms). */
 const BONUS_CHALLENGES = {
   cross: [
     {
@@ -352,6 +353,7 @@ const BONUS_CHALLENGES = {
 };
 /** The key for this mimic's done challenges. */
 const challengeKey = () => "flowlab-ch-" + flow.m,
+  /** Which challenges have been passed, by mimic and number (this visit only). */
   challengeDone = {},
   /** The list of which challenges are done for this mimic (kept in memory only). */
   getChallengeDone = () => (challengeDone[challengeKey()] || []).slice(),
@@ -359,6 +361,7 @@ const challengeKey = () => "flowlab-ch-" + flow.m,
   setChallengeDone = (doneList) => {
     challengeDone[challengeKey()] = doneList.slice();
   };
+/** The mimic the panel was last drawn for, the open tab, the chosen challenge and the latest check results. */
 let challengeMimic = null,
   challengeTab = 0,
   challengeSelected = null,
@@ -728,6 +731,7 @@ function renderChallenges() {
   };
   fitAside();
 }
+/* The – button that hides or shows the challenges. */
 $("#cht").onclick = () => {
   const list = $("#chin"),
     hide = !list.hidden;
@@ -742,7 +746,7 @@ $("#cht").onclick = () => {
 function fitAside() {
   try {
     fitAsideNow();
-  } catch (error) {}
+  } catch {}
 }
 /** Does the work for fitAside (wrapped in try so a layout problem never stops the app). */
 function fitAsideNow() {
@@ -791,6 +795,7 @@ function fitAsideNow() {
     }
   }
 }
+/* Refit the side panel when the window changes size. */
 addEventListener("resize", () => fitAside());
 /** Marks the page when the side panel has nothing in it, so the layout can use the space. */
 function layoutAside() {

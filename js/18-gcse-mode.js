@@ -62,6 +62,7 @@ function setMode(gcse) {
       : "",
   );
 }
+/* The KS3 Mimics / GCSE Python switch, and the New subprogram button. */
 $("#mk3").onclick = () => setMode(false);
 $("#mgc").onclick = () => setMode(true);
 $("#nsp").onclick = addSubprogram;
@@ -119,7 +120,7 @@ function editorSync() {
   if (typeof updateErl == "function")
     try {
       updateErl();
-    } catch (error) {}
+    } catch {}
   const textarea = $("#code"),
     codeLines = textarea.value.split("\n"),
     lineCount = Math.max(1, codeLines.length);
@@ -161,6 +162,7 @@ function editorSync() {
     } else if (event.key == "Escape") codeBox.blur();
   });
 }
+/* Pressing Enter in the console sends the typed input to the program. */
 $("#cform").addEventListener("submit", (event) => {
   event.preventDefault();
   const answer = $("#cin").value;
@@ -172,9 +174,11 @@ $("#cform").addEventListener("submit", (event) => {
     gcsePump(gcseRun.single);
   }
 });
+/* Clear console button. */
 $("#cclr").onclick = () => {
   $("#con").textContent = "";
 };
+/* Run code and Step code buttons. */
 $("#rc").onclick = () => gcseStart("code", false);
 $("#sc").onclick = () => gcseStep("code");
 /** Draws the flowchart for some parsed Python code on the canvas. */
@@ -190,6 +194,7 @@ function codeToCanvas(src, parsed) {
   $("#cv").scrollTop = 0;
   return result;
 }
+/* Code → Flowchart button: rebuilds the flowchart from the Python. */
 $("#c2f").onclick = () => {
   const code = codeText();
   if (!code.trim()) {
@@ -213,6 +218,7 @@ $("#c2f").onclick = () => {
     "Flowchart drawn from the code." + (result.notes.length ? " " + result.notes.join(" ") : ""),
   );
 };
+/* Flowchart → Code button: writes the Python for the flowchart. */
 $("#f2c").onclick = () => {
   const code = chartToPy(),
     textarea = $("#code");
@@ -229,6 +235,7 @@ $("#f2c").onclick = () => {
   $("#step").onclick = () => (isGcse ? gcseStep("chart") : ks3Step());
   $("#stop").onclick = () => (isGcse ? gcseStop("Stopped.") : ks3Stop());
 }
+/** The example GCSE program (Load example in the test build). */
 const GCSE_EXAMPLE = `def average(total, count):
     """Work out the mean of the numbers."""
     return total / count
@@ -252,6 +259,7 @@ function loadGcseExample() {
   codeToCanvas(GCSE_EXAMPLE, parsePython(GCSE_EXAMPLE));
   setStatus("Example loaded. Try Run code, or the top Run button for the flowchart.");
 }
+/** The block types allowed in a GCSE flowchart. */
 const GCSE_BLOCK_TYPES = new Set(["gT", "gP", "gIO", "gD", "gS", "gF"]);
 /** Checks a GCSE flowchart from a save link and keeps only valid blocks and arrows. */
 const cleanGcseFlow = (saved) => ({

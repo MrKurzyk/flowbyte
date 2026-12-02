@@ -1,6 +1,6 @@
 /* FlowByte: KS3 flowchart editor: drawing blocks and arrows, arrow routing, tidy up, variables, the block edit pop-up, selecting, dragging and joining. */
 
-const LAMP_RE =
+const LAMP_PATTERN =
   /<circle class="ls" data-o="(\w+)" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="(#\w+)"\/>/g;
 /** Finds where each input's sensor is drawn in a mimic picture. */
 const inputPositions = (svgText) => {
@@ -15,7 +15,7 @@ function mimicModel(mimicKey) {
   return {
     ver: 3,
     name: mimic.name,
-    lamps: [...mimic.svg.matchAll(LAMP_RE)].map((match) => ({
+    lamps: [...mimic.svg.matchAll(LAMP_PATTERN)].map((match) => ({
       o: match[1],
       x: +match[2],
       y: +match[3],
@@ -40,12 +40,11 @@ function mimicModel(mimicKey) {
       };
     }),
     latch: { ...mimic.latch },
-    sh: [],
-    img: "",
   };
 }
 /** The mimic picture without its lamps (they are drawn separately so they can light up). */
-const mimicBackground = (mimicKey) => MIMICS[mimicKey].svg.replace(LAMP_RE, "");
+const mimicBackground = (mimicKey) => MIMICS[mimicKey].svg.replace(LAMP_PATTERN, "");
+/** Small pictures drawn inside some lamps (a walking man, a horn and so on), by name. */
 const LAMP_ICONS = {
   stand: `<circle cy="-6.5" r="2.4"/><path d="M-2.8-3.6h5.6v6.4h-1.2v6.4h-1.4v-5h-.4v5h-1.4v-6.4h-1.2z"/>`,
   walk: `<circle cx="1" cy="-6.8" r="2.4"/><path d="M.6-3.4L-.4 2.6L-3 8.6M-.4 2.6L2.6 8.6M.4-2.6L-3.2.4M.4-2.6L3.8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -53,8 +52,8 @@ const LAMP_ICONS = {
   gear: `<g class="gs"><circle r="5.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-dasharray="2.1 2"/><circle r="2.2"/></g>`,
 };
 /** The SVG for a lamp drawn as an icon (like the red and green men). */
-function lampIcon(lamp, index) {
-  return `<g data-o="${lamp.o}" data-li="${index}" transform="translate(${lamp.x} ${lamp.y}) scale(${lamp.r / 9})"><rect x="-9" y="-11" width="18" height="22" rx="3" fill="#15181d"${customiseMode && selectedLamp == index ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/><g class="ls" data-o="${lamp.o}" fill="currentColor" style="color:${lamp.c}">${LAMP_ICONS[lamp.ic]}</g></g>`;
+function lampIcon(lamp) {
+  return `<g data-o="${lamp.o}" transform="translate(${lamp.x} ${lamp.y}) scale(${lamp.r / 9})"><rect x="-9" y="-11" width="18" height="22" rx="3" fill="#15181d"/><g class="ls" data-o="${lamp.o}" fill="currentColor" style="color:${lamp.c}">${LAMP_ICONS[lamp.ic]}</g></g>`;
 }
 /** The block with the given id. */
 const nodeById = (id) => flow.n.find((block) => block.id == id),
@@ -76,7 +75,7 @@ const nodeById = (id) => flow.n.find((block) => block.id == id),
       (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char],
     );
 /** The text of a KS3 block, as shown on it and in messages. */
-const label = (block) =>
+const blockLabel = (block) =>
   block.t == "start"
     ? block.nm || "Start"
     : block.t == "end"
@@ -87,13 +86,14 @@ const label = (block) =>
           ? blockLines(block).join("; ")
           : block.t == "sub"
             ? block.c
-            : decText(block);
+            : decisionText(block);
+/** The comparison operators a Decision can use, and how each is shown to students. */
 const COMPARE_OPS = { "<": "<", ">": ">", "=": "=", "!=": "≠", "<=": "≤", ">=": "≥" },
   /** A decision's comparison as an expression, e.g. "Temperature < 18". */
   compareExpr = (block) =>
     `${block.cv} ${block.co == "=" ? "==" : block.co || "<"} ${+block.cx || 0}`,
   /** The text shown in a decision, e.g. "Is CrossButton ON?". */
-  decText = (block) =>
+  decisionText = (block) =>
     block.m == "k"
       ? `Is ${block.cv} ${COMPARE_OPS[block.co] || block.co} ${+block.cx || 0}?`
       : block.m == "c"
@@ -124,8 +124,8 @@ const blockHeight = (block) =>
           block.t == "gIO" ||
           block.t == "gS" ||
           block.t == "gF"
-        ? Math.max(BLOCK_H, Math.ceil((18 + 14 * blockLines(block).length) / 10) * 10)
-        : BLOCK_H,
+        ? Math.max(BLOCK_HEIGHT, Math.ceil((18 + 14 * blockLines(block).length) / 10) * 10)
+        : BLOCK_HEIGHT,
   /** The lines of text drawn inside a block. */
   blockLines = (block) =>
     block.t && block.t[0] == "g"
@@ -143,8 +143,8 @@ const blockHeight = (block) =>
             ...(block.s > 0 || !(block.calc || []).length ? ["Wait " + block.s + " s"] : []),
           ]
         : block.t == "dec"
-          ? wrapTwoLines(label(block))
-          : [label(block)];
+          ? wrapTwoLines(blockLabel(block))
+          : [blockLabel(block)];
 /** A new flowchart for a mimic: just a Start block, or the mimic's example if withExample is true. */
 function buildExample(mimicKey, withExample) {
   const mimic = MIMICS[mimicKey],
@@ -189,6 +189,7 @@ function buildExample(mimicKey, withExample) {
     }),
   };
 }
+/** The arrow routes from the last draw, reused while the flowchart has not changed (k is the key, v the routes). */
 const routeCache = { k: "", v: [] };
 /** Works out a path for every arrow so arrows go round blocks and avoid each other. Uses a grid search (A*) with costs for turns, overlaps and running beside other arrows. Results are cached until something moves. */
 function routeAllArrows() {
@@ -472,7 +473,7 @@ function routeAllArrows() {
   return paths;
 }
 /** Tidy up: lays out every chart neatly in rows and columns, following the arrows from each Start block. */
-function tidy() {
+function tidyFlowchart() {
   const charts = chartList().sort(
     (first, second) => (second.name == "Main") - (first.name == "Main"),
   );
@@ -528,7 +529,7 @@ function tidy() {
   let top = 40;
   for (let rowIndex = 0; rowIndex < rowHeights.length; rowIndex++) {
     rowY[rowIndex] = top;
-    top += Math.max(rowHeights[rowIndex] || BLOCK_H, BLOCK_H) + 50;
+    top += Math.max(rowHeights[rowIndex] || BLOCK_HEIGHT, BLOCK_HEIGHT) + 50;
   }
   flow.n.forEach((block) => {
     const position = pos[block.id];
@@ -537,7 +538,9 @@ function tidy() {
   });
   draw();
 }
-$("#tidy").onclick = tidy;
+/* Tidy up button. */
+$("#tidy").onclick = tidyFlowchart;
+/* Clear button: removes every block except Start (after asking). */
 $("#clr").onclick = () => {
   stopRun();
   if (isGcse) {
@@ -560,24 +563,26 @@ $("#clr").onclick = () => {
   showInspector();
   setStatus("Cleared. Press Undo if you didn’t mean to.");
 };
-let simTimer = {};
+/** Timers the mimic simulations use (for example how long a car has been at the barrier). */
+let mimicTimers = {};
+/* Four times a second, while a KS3 flowchart runs, moves the mimic simulation on (cars driving, water filling and so on). */
 setInterval(() => {
   if (!ks3Run) {
-    simTimer = {};
+    mimicTimers = {};
     return;
   }
   const simulate = MIMICS[flow.m] && MIMICS[flow.m].sim;
   if (simulate) {
-    simulate(0.25 * speed(), 0.25);
+    simulate(0.25 * runSpeed(), 0.25);
     paintMimic();
   }
 }, 250);
+/* Load example button (test build only): loads a working example flowchart for the mimic. */
 if ($("#ex")) $("#ex").onclick = () => {
   if (isGcse) {
     loadGcseExample();
     return;
   }
-  if (flow.act != "Main") goChart("Main");
   stopRun();
   liveOutputs = {};
   paintMimic();
@@ -589,25 +594,18 @@ if ($("#ex")) $("#ex").onclick = () => {
   pendingArrow = null;
   draw();
   showInspector();
-  tabs();
   setStatus("Example loaded. Press Run to try it.");
 };
-/** The function name used for a chart in old code (kept for old links). */
-const chartFnName = (chartName) => (chartName == "Main" ? "run" : "sub_" + chartName),
-  /** The names of all charts. */
-  chartNames = () => chartList().map((chart) => chart.name),
+/** The names of all charts. */
+const chartNames = () => chartList().map((chart) => chart.name),
   /** The chart with the given name, as { n, e, st }. */
   chartOf = (name) => {
     const found = chartList().find((candidate) => candidate.name == name);
     return found ? { n: flow.n, e: flow.e, st: found.st } : undefined;
   };
-/** Older versions kept each chart separately; now everything is on one canvas, so there is nothing to switch. */
-function goChart(name) {}
-/** Kept so older code still works: all charts are now on one canvas. */
-function showCurrentChart() {
-  if (ks3Run) goChart(ks3Run.ch);
-}
+/** The current value of each KS3 variable while a flowchart runs. */
 let varValues = {};
+/** Words that cannot be used as variable names. */
 const RESERVED_WORDS = [
   "and",
   "or",
@@ -802,7 +800,7 @@ function evalExpr(text) {
   return result;
 }
 /** Runs the calculations in a Process block, storing the results in variables. */
-function doCalc(block) {
+function runCalculation(block) {
   (block.calc || []).forEach((calc) => {
     if (!calc.v) return;
     const result = evalExpr(calc.x || "0");
@@ -897,46 +895,8 @@ $("#addv").onclick = $("#advv").onclick = () => {
   renderVariables();
   showInspector();
 };
-/** Removes every block that calls a deleted subprogram. */
-function dropSub(subName) {
-  [...Object.values(flow.cs), flow].forEach((chart) => {
-    const subBlockIds = new Set(
-      chart.n
-        .filter((block) => block.t == "sub" && block.c == subName)
-        .map((subBlock) => subBlock.id),
-    );
-    chart.n = chart.n.filter((block) => !subBlockIds.has(block.id));
-    chart.e = chart.e.filter((edge) => !subBlockIds.has(edge.f) && !subBlockIds.has(edge.t));
-  });
-}
-/** Renames the current subprogram (older versions) and updates the blocks that call it. */
-function renameChart(newName) {
-  newName = newName.replace(/\W/g, "");
-  if (!newName || newName == "Main" || chartNames().includes(newName)) {
-    tabs();
-    return;
-  }
-  const oldName = flow.act;
-  flow.act = newName;
-  if (isGcse) {
-    const startBlock = flow.n.find((block) => block.t == "gT" && !block.e);
-    if (startBlock)
-      startBlock.tx = (startBlock.tx || "").replace(
-        new RegExp("^(\\s*(?:def\\s+)?)" + oldName + "\\b"),
-        "$1" + newName,
-      );
-  }
-  [...Object.values(flow.cs), flow].forEach((chart) =>
-    chart.n.forEach((block) => {
-      if (block.t == "sub" && block.c == oldName) block.c = newName;
-    }),
-  );
-  draw();
-  showInspector();
-  tabs();
-}
 /** The SVG for one block: its shape, text, connection dots and Yes/No tags. */
-function node(block) {
+function blockSvg(block) {
   const classes =
       (checkBadIds.has(block.id) ? " bad" : "") +
       ((ks3Run && ks3Run.cur == block.id) ||
@@ -1025,12 +985,11 @@ function draw() {
       return secondGoesBack - firstGoesBack || pathLength(paths[second]) - pathLength(paths[first]);
     })
     .forEach((index) => {
-      const edge = flow.e[index],
-        path = paths[index];
+      const path = paths[index];
       if (path)
         svg += `<g class="eg"><path class="edh" d="${path}"/><path class="ed" d="${path}" marker-end="url(#ar)"/><path class="hit" data-e="${index}" d="${path}"><title>Click to remove this arrow</title></path></g>`;
     });
-  flow.n.forEach((block) => (svg += node(block)));
+  flow.n.forEach((block) => (svg += blockSvg(block)));
   if (selectBox)
     svg += `<rect x="${Math.min(selectBox.x0, selectBox.x1)}" y="${Math.min(selectBox.y0, selectBox.y1)}" width="${Math.abs(selectBox.x1 - selectBox.x0)}" height="${Math.abs(selectBox.y1 - selectBox.y0)}" fill="rgba(42,98,214,.12)" stroke="var(--acc)" stroke-dasharray="4 3"/>`;
   const canvasWidth = Math.max(520, ...flow.n.map((block) => block.x + blockWidth + 80)),
@@ -1041,7 +1000,7 @@ function draw() {
   canvasSvg.innerHTML = svg;
   try {
     placeEditPopup();
-  } catch (error) {}
+  } catch {}
 }
 /** Fills the block edit pop-up for the selected block (or selection), and wires up its controls. */
 function showInspector() {
@@ -1292,7 +1251,7 @@ function showInspector() {
       };
   }
   onChange("#isb", (value) => (block.c = value));
-  $("#idel").onclick = () => delNode(block.id);
+  $("#idel").onclick = () => deleteBlock(block.id);
 }
 /** Positions the block edit pop-up beside the selected blocks: to the right of the flowchart if there is room, otherwise beside or below the blocks, and always inside the canvas and window. */
 function placeEditPopup() {
@@ -1351,6 +1310,7 @@ function placeEditPopup() {
   popup.style.left = Math.round(left) + "px";
   popup.style.top = Math.round(top) + "px";
 }
+/* The ✕ on the block edit popup. */
 $("#popx").onclick = () => {
   selectedIds = new Set();
   selectedId = null;
@@ -1358,10 +1318,11 @@ $("#popx").onclick = () => {
   showInspector();
   draw();
 };
+/* Keep the edit popup next to its block when the canvas scrolls or the window resizes. */
 $("#cv").addEventListener("scroll", () => placeEditPopup());
 addEventListener("resize", () => placeEditPopup());
 /** Deletes one block and its arrows. */
-function delNode(id) {
+function deleteBlock(id) {
   selectedIds = new Set([id]);
   deleteSelected();
 }
@@ -1376,6 +1337,7 @@ function deleteSelected() {
   draw();
   showInspector();
 }
+/* The shape buttons in the toolbar: each adds a new block of that kind. */
 document.querySelectorAll("[data-add]").forEach(
   (button) =>
     (button.onclick = () => {
@@ -1455,8 +1417,7 @@ $("#cv").addEventListener("pointerdown", (event) => {
     showInspector();
     setStatus("Drag to the block this arrow should lead to, or click it.");
     draw();
-    const svgRect = canvasSvg.getBoundingClientRect(),
-      fromBlock = nodeById(pendingArrow.f);
+    const fromBlock = nodeById(pendingArrow.f);
     portDrag = {
       sx: event.clientX,
       sy: event.clientY,
@@ -1558,6 +1519,7 @@ $("#cv").addEventListener("pointerdown", (event) => {
   draw();
   event.preventDefault();
 });
+/** An arrow being dragged out of a block's dot, or null. */
 let portDrag = null;
 /** The block under a point on the screen (not the one the arrow starts from), for dropping an arrow on. */
 const dropTargetAt = (clientX, clientY) => {

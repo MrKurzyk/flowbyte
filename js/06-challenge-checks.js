@@ -9,7 +9,7 @@ function virtualRun(events, seconds, options) {
       out: liveOutputs,
       inp: liveInputs,
       vals: varValues,
-      simT: simTimer,
+      simT: mimicTimers,
       pos: mimic && mimic.pos,
       uns: mimic && mimic.unsafe,
     },
@@ -18,7 +18,7 @@ function virtualRun(events, seconds, options) {
   liveOutputs = {};
   liveInputs = {};
   varValues = {};
-  simTimer = {};
+  mimicTimers = {};
   flow.vars.forEach((variable) => (varValues[variable.k] = variable.v));
   flow.mm.inps.forEach((input) => {
     if (input.an) liveInputs[input.k] = input.v;
@@ -71,7 +71,7 @@ function virtualRun(events, seconds, options) {
               : null;
             mimic.sim(0.25, 0.25);
             if (keep) Object.assign(liveInputs, keep);
-          } catch (simError) {}
+          } catch {}
         }
         nextSim += 0.25;
       }
@@ -97,7 +97,7 @@ function virtualRun(events, seconds, options) {
       visited.add(block.id);
       let port = "next";
       if (block.t == "wait") {
-        doCalc(block);
+        runCalculation(block);
         advance(Math.max(0, +block.s || 0));
       } else if (block.t == "out") {
         (block.o || []).forEach((value) => setOutput(value.a, value.v));
@@ -137,7 +137,7 @@ function virtualRun(events, seconds, options) {
       if (!nextArrow)
         throw Error(
           "No arrow leaves “" +
-            label(block) +
+            blockLabel(block) +
             "”" +
             (block.t == "dec" ? " (" + port + ")" : "") +
             ".",
@@ -230,7 +230,7 @@ function virtualRun(events, seconds, options) {
   liveOutputs = saved.out;
   liveInputs = saved.inp;
   varValues = saved.vals;
-  simTimer = saved.simT;
+  mimicTimers = saved.simT;
   if (mimic && "pos" in mimic) mimic.pos = saved.pos;
   if (mimic && "unsafe" in mimic) mimic.unsafe = saved.uns;
   lastVirtualRun = run;
@@ -239,11 +239,11 @@ function virtualRun(events, seconds, options) {
 /** The most recent test run, used to point at the block where a challenge went wrong. */
 let lastVirtualRun = null;
 /** True if the flowchart has a subprogram with this name and uses it. */
-const usesSub = (subName) =>
+const usesSubprogram = (subName) =>
   chartList().some((chart) => chart.name == subName) &&
   flow.n.some((block) => block.t == "sub" && block.c == subName);
 /** True if the subprogram "outer" uses the subprogram "inner". */
-const subIn = (outerName, innerName) => {
+const subprogramUses = (outerName, innerName) => {
   const chart = chartList().find((candidate) => candidate.name == outerName);
   return (
     !!chart &&
@@ -1173,31 +1173,35 @@ const MAIN_CHECKS = {
 /** The checks for each mimic's Bonus challenges (subprograms). */
 const BONUS_CHECKS = {
   light: [
-    () => needAll([usesSub("Flash"), "Make a subprogram called Flash and use it."]),
+    () => needAll([usesSubprogram("Flash"), "Make a subprogram called Flash and use it."]),
     () =>
       needAll(
-        [usesSub("Flash"), "Use your Flash subprogram."],
-        [usesSub("SoundFoghorn"), "Make a subprogram called SoundFoghorn and use it."],
+        [usesSubprogram("Flash"), "Use your Flash subprogram."],
+        [usesSubprogram("SoundFoghorn"), "Make a subprogram called SoundFoghorn and use it."],
       ),
   ],
   cross: [
-    () => needAll([usesSub("FlashGreenMan"), "Make a subprogram called FlashGreenMan and use it."]),
+    () =>
+      needAll([
+        usesSubprogram("FlashGreenMan"),
+        "Make a subprogram called FlashGreenMan and use it.",
+      ]),
     () =>
       needAll(
-        [usesSub("StopCars"), "Make a subprogram called StopCars and use it."],
-        [usesSub("StartCars"), "Make a subprogram called StartCars and use it."],
+        [usesSubprogram("StopCars"), "Make a subprogram called StopCars and use it."],
+        [usesSubprogram("StartCars"), "Make a subprogram called StartCars and use it."],
       ),
   ],
   green: [
-    () => needAll([usesSub("Heating"), "Make a subprogram called Heating and use it."]),
+    () => needAll([usesSubprogram("Heating"), "Make a subprogram called Heating and use it."]),
     () =>
       needAll([
-        usesSub("Heating") && usesSub("Watering"),
+        usesSubprogram("Heating") && usesSubprogram("Watering"),
         "Use both Heating and Watering subprograms.",
       ]),
   ],
   carpark: [
-    () => needAll([usesSub("LetCarIn"), "Make a subprogram called LetCarIn and use it."]),
+    () => needAll([usesSubprogram("LetCarIn"), "Make a subprogram called LetCarIn and use it."]),
     () => {
       const run = virtualRun(
         [
@@ -1207,33 +1211,36 @@ const BONUS_CHECKS = {
         14,
       );
       return needAll(
-        [subIn("LetCarIn", "FlashGreen"), "Use FlashGreen inside LetCarIn."],
+        [subprogramUses("LetCarIn", "FlashGreen"), "Use FlashGreen inside LetCarIn."],
         [run.rises("GreenLight", 0, 14) >= 3, "FlashGreen should flash the GreenLight 3 times."],
       );
     },
   ],
-  doors: [() => needAll([usesSub("OpenDoors"), "Make a subprogram called OpenDoors and use it."])],
+  doors: [
+    () => needAll([usesSubprogram("OpenDoors"), "Make a subprogram called OpenDoors and use it."]),
+  ],
   alarm: [
-    () => needAll([usesSub("SoundAlarm"), "Make a subprogram called SoundAlarm and use it."]),
+    () =>
+      needAll([usesSubprogram("SoundAlarm"), "Make a subprogram called SoundAlarm and use it."]),
     () =>
       needAll(
-        [usesSub("EntryDelay"), "Make a subprogram called EntryDelay and use it."],
-        [usesSub("SoundAlarm"), "Use SoundAlarm after EntryDelay."],
+        [usesSubprogram("EntryDelay"), "Make a subprogram called EntryDelay and use it."],
+        [usesSubprogram("SoundAlarm"), "Use SoundAlarm after EntryDelay."],
       ),
   ],
   wash: [
     () =>
       needAll(
-        [usesSub("Fill"), "Make a subprogram called Fill and use it."],
-        [usesSub("Spin"), "Make a subprogram called Spin and use it."],
-        [usesSub("Drain"), "Make a subprogram called Drain and use it."],
+        [usesSubprogram("Fill"), "Make a subprogram called Fill and use it."],
+        [usesSubprogram("Spin"), "Make a subprogram called Spin and use it."],
+        [usesSubprogram("Drain"), "Make a subprogram called Drain and use it."],
       ),
     () => {
       const countUses = (subName) =>
         flow.n.filter((block) => block.t == "sub" && block.c == subName).length;
       return needAll(
         [
-          usesSub("Fill") && usesSub("Spin") && usesSub("Drain"),
+          usesSubprogram("Fill") && usesSubprogram("Spin") && usesSubprogram("Drain"),
           "Use your Fill, Spin and Drain subprograms.",
         ],
         [
@@ -1246,17 +1253,17 @@ const BONUS_CHECKS = {
   lift: [
     () =>
       needAll(
-        [usesSub("GoToG"), "Make a subprogram called GoToG and use it."],
-        [usesSub("GoTo2"), "Make a subprogram called GoTo2 and use it."],
+        [usesSubprogram("GoToG"), "Make a subprogram called GoToG and use it."],
+        [usesSubprogram("GoTo2"), "Make a subprogram called GoTo2 and use it."],
       ),
-    () => needAll([usesSub("GoTo1"), "Make a subprogram called GoTo1 and use it."]),
+    () => needAll([usesSubprogram("GoTo1"), "Make a subprogram called GoTo1 and use it."]),
   ],
   rail: [
-    () => needAll([usesSub("FlashReds"), "Make a subprogram called FlashReds and use it."]),
+    () => needAll([usesSubprogram("FlashReds"), "Make a subprogram called FlashReds and use it."]),
     () =>
       needAll(
-        [usesSub("CloseCrossing"), "Make a subprogram called CloseCrossing and use it."],
-        [usesSub("OpenCrossing"), "Make a subprogram called OpenCrossing and use it."],
+        [usesSubprogram("CloseCrossing"), "Make a subprogram called CloseCrossing and use it."],
+        [usesSubprogram("OpenCrossing"), "Make a subprogram called OpenCrossing and use it."],
       ),
   ],
 };

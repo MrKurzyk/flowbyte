@@ -26,8 +26,6 @@ function connectedBlocks(startId) {
   }
   return flow.n.filter((block) => seen.has(block.id));
 }
-/** Kept so older code still works: there are no chart tabs any more. */
-function tabs() {}
 /** Older save links kept each subprogram in a separate chart; this puts them all on one canvas, side by side. */
 function mergeCharts(saved) {
   const savedCharts = saved.cs || {};
@@ -389,7 +387,7 @@ function codeToCharts(parsed, src) {
     const rowYs = [];
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
       rowYs[rowIndex] = rowY;
-      rowY += (rows[rowIndex] || BLOCK_H) + 50;
+      rowY += (rows[rowIndex] || BLOCK_HEIGHT) + 50;
     }
     chart.n.forEach((block) => {
       block.y = rowYs[block._r];
@@ -542,7 +540,7 @@ function chartToLines(chart, isFunction, indent) {
         return;
       }
       if (loopHeads.has(blockId) && !(loopInfo && loopInfo.h == blockId)) {
-        blockId = emitLoop(blockId, stop, indent, loopInfo);
+        blockId = emitLoop(blockId, indent);
         continue;
       }
       const block = blockById(blockId);
@@ -623,7 +621,7 @@ function chartToLines(chart, isFunction, indent) {
     return joinId;
   }
   /** Writes a while loop for the loop starting at head. Returns the block after the loop. */
-  function emitLoop(head, stop, indent, loopInfo) {
+  function emitLoop(head, indent) {
     const set = loopBlocks(head),
       block = blockById(head),
       exits = [];

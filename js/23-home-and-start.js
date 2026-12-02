@@ -3,6 +3,7 @@
 /* ---- home screen ---- */
 /* The About button on the home screen and in the top bar both open the guide. */
 $("#hinfo").onclick = $("#ainfo").onclick = () => $("#infod").showModal();
+/* Close the guide with its ✕ or by clicking outside it. */
 $("#infox").onclick = () => $("#infod").close();
 $("#infod").addEventListener("click", (event) => {
   if (event.target === $("#infod")) $("#infod").close();
@@ -33,7 +34,9 @@ function enterMode(gcse) {
   }
   updateUndoButtons();
 }
+/* The FlowByte logo goes back to the home screen. */
 $("#hm").onclick = goHome;
+/** The order the mimics appear in the picker and the dropdown. */
 const MIMIC_ORDER = [
   "light",
   "cross",
@@ -45,6 +48,7 @@ const MIMIC_ORDER = [
   "lift",
   "rail",
 ];
+/** The one-line description under each mimic in the picker. */
 const MIMIC_DESCRIPTIONS = {
   cross: "Traffic lights and a push-button crossing.",
   light: "Flash the light at night and sound the foghorn.",
@@ -102,6 +106,7 @@ function pickMimic(key) {
   updateUndoButtons();
   setStatus("Mimic ready. Build a flowchart to control it, then try the challenges.");
 }
+/* Home screen buttons: KS3 opens the mimic picker, Back closes it, GCSE opens GCSE mode. */
 $("#goK3").onclick = showPicker;
 $("#mpb").onclick = () => {
   hidePicker();
@@ -109,20 +114,23 @@ $("#mpb").onclick = () => {
 };
 $("#goGC").onclick = () => enterMode(true);
 
+/* Fill the mimic dropdown in the top bar. */
 $("#mm").innerHTML = MIMIC_ORDER.filter((key) => MIMICS[key])
   .map((key) => [key, MIMICS[key]])
   .map(([key, mimic]) => `<option value="${key}">${mimic.name}</option>`)
   .join("");
+/* Choosing a different mimic from the dropdown starts a fresh flowchart for it. */
 $("#mm").onchange = () => {
   const key = $("#mm").value;
   try {
     history.replaceState(null, "", location.href.split("#")[0]);
-  } catch (error) {}
+  } catch {}
   flow = buildExample(key);
-  reset();
+  resetFlowchart();
 };
+/** Start the app: open a save link from the address bar if there is one, otherwise show the home screen. */
 flow = buildExample("cross");
-reset();
+resetFlowchart();
 {
   const startHash = location.hash.slice(1);
   let opened = false;

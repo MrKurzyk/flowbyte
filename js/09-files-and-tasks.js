@@ -55,6 +55,7 @@ function renderFilesBox() {
       }),
   );
 }
+/* New file button in the Files box. */
 $("#fnew").onclick = () => {
   let number = 1;
   while ("file" + number + ".txt" in FILES) number++;
@@ -63,11 +64,11 @@ $("#fnew").onclick = () => {
   const box = $("#flist").querySelector(`textarea[data-f="file${number}.txt"]`);
   if (box) box.focus();
 };
+/* Show the Files box when the app starts. */
 renderFilesBox();
 /* ---- teacher task links ---- */
 let currentTask = null;
-/** The key a teacher task is stored under for a mimic. */
-const taskStorageKey = (mimic) => "flowbyte-task-" + mimic;
+/** Teacher tasks opened from task links, by mimic. */
 const TASKS = {};
 /** Returns the teacher task for a mimic, if a task link was opened. */
 function taskLoad(mimic) {
@@ -92,9 +93,11 @@ function renderTaskMaker() {
       )
       .join("");
 }
+/* The save panel also shows the teacher task maker in KS3. */
 $("#save").addEventListener("click", () => {
   if (!isGcse) renderTaskMaker();
 });
+/* Make task link button: builds a link that opens this mimic with a chosen challenge and message. */
 $("#tmk").onclick = async () => {
   const challengeIndex = +$("#tch").value,
     message = $("#tmsg").value.trim().slice(0, 200),

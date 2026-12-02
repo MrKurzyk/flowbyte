@@ -1,9 +1,12 @@
 /* FlowByte: Touch support: one finger scrolls the canvas, two fingers pinch to zoom. */
 
-/* touch: one finger on empty canvas scrolls, two fingers pinch to zoom */
+/** A one-finger scroll in progress, or null. */
 let touchPan = null;
+/** The fingers currently touching the canvas, by pointer id. */
 const touchPoints = new Map();
-let pinch = null;
+/** The distance and zoom when a two-finger pinch started, or null. */
+let pinchStart = null;
+/* A finger goes down on the canvas: start scrolling, or pinching if it is the second finger. */
 $("#cv").addEventListener(
   "pointerdown",
   (event) => {
@@ -11,7 +14,7 @@ $("#cv").addEventListener(
     touchPoints.set(event.pointerId, [event.clientX, event.clientY]);
     if (touchPoints.size == 2) {
       const [firstTouch, secondTouch] = [...touchPoints.values()];
-      pinch = {
+      pinchStart = {
         d: Math.hypot(firstTouch[0] - secondTouch[0], firstTouch[1] - secondTouch[1]) || 1,
         z: zoom,
       };
@@ -22,17 +25,18 @@ $("#cv").addEventListener(
   },
   true,
 );
+/* Fingers move: scroll the canvas, or zoom for a pinch. */
 addEventListener("pointermove", (event) => {
   if (event.pointerType != "touch") return;
   if (touchPoints.has(event.pointerId))
     touchPoints.set(event.pointerId, [event.clientX, event.clientY]);
   const canvas = $("#cv");
-  if (pinch && touchPoints.size >= 2) {
+  if (pinchStart && touchPoints.size >= 2) {
     const [firstTouch, secondTouch] = [...touchPoints.values()],
       canvasRect = canvas.getBoundingClientRect();
     setZoom(
-      (pinch.z * Math.hypot(firstTouch[0] - secondTouch[0], firstTouch[1] - secondTouch[1])) /
-        pinch.d,
+      (pinchStart.z * Math.hypot(firstTouch[0] - secondTouch[0], firstTouch[1] - secondTouch[1])) /
+        pinchStart.d,
       (firstTouch[0] + secondTouch[0]) / 2 - canvasRect.left,
       (firstTouch[1] + secondTouch[1]) / 2 - canvasRect.top,
     );
@@ -43,11 +47,12 @@ addEventListener("pointermove", (event) => {
     canvas.scrollTop = touchPan.t - (event.clientY - touchPan.y);
   }
 });
+/* A finger lifts: forget it. */
 ["pointerup", "pointercancel"].forEach((eventType) =>
   addEventListener(eventType, (event) => {
     if (event.pointerType != "touch") return;
     touchPoints.delete(event.pointerId);
-    if (touchPoints.size < 2) pinch = null;
+    if (touchPoints.size < 2) pinchStart = null;
     if (touchPan && touchPan.id == event.pointerId) touchPan = null;
   }),
 );

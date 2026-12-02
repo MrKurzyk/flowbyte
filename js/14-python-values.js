@@ -126,7 +126,7 @@ function toSeq(value) {
   throw new PyError("TypeError", `'${typeName(value)}' object is not iterable`);
 }
 /** Python arithmetic and joining: + - * / // % ** between two values, with Python's type rules and errors. */
-function arith(operator, left, right) {
+function arithmetic(operator, left, right) {
   if (isNumber(left) && isNumber(right)) {
     const isFloat = left instanceof PyFloat || right instanceof PyFloat,
       leftNum = numValue(left),
@@ -256,7 +256,6 @@ const needNumber = (fnName, value) => {
 /** Orders two Python values for sorting. */
 const sortKey = (first, second) =>
   pyCompare("<", first, second) ? -1 : pyCompare(">", first, second) ? 1 : 0;
-setTimeout(() => renderFilesBox());
 /** An open file: its name, mode ("r", "w" or "a"), reading position and whether it is closed. */
 class PyFile {
   constructor(name, mode) {
@@ -424,7 +423,7 @@ const BUILTINS = {
     return items.reduce((largest, item) => (pyCompare(">", item, largest) ? item : largest));
   },
   sum(items, start) {
-    return toSeq(items).reduce((total, item) => arith("+", total, item), start ?? 0);
+    return toSeq(items).reduce((total, item) => arithmetic("+", total, item), start ?? 0);
   },
   list(value) {
     return value === undefined ? [] : toSeq(value).slice();
@@ -460,10 +459,10 @@ const BUILTINS = {
     return String.fromCodePoint(code);
   },
   pow(base, exponent) {
-    return arith("**", base, exponent);
+    return arithmetic("**", base, exponent);
   },
   divmod(dividend, divisor) {
-    return makeTuple([arith("//", dividend, divisor), arith("%", dividend, divisor)]);
+    return makeTuple([arithmetic("//", dividend, divisor), arithmetic("%", dividend, divisor)]);
   },
   type(value) {
     return `<class '${typeName(value)}'>`;
@@ -542,7 +541,7 @@ function pyFormat(template, args, kwargs) {
       const value =
         field === "" ? args[auto++] : /^\d+$/.test(field) ? args[+field] : kwargs[field];
       if (value === undefined) throw new PyError("IndexError", "format() is missing a value");
-      return fmtSpec(value, spec);
+      return applyFormatSpec(value, spec);
     },
   );
 }
@@ -735,7 +734,7 @@ function callMethod(target, method, args, kwargs) {
   throw new PyError("AttributeError", `'${typeName(target)}' object has no attribute '${method}'`);
 }
 /** Formats a value with a format spec, as in f"{x:.2f}" or "{:>5}".format(x). */
-function fmtSpec(value, spec) {
+function applyFormatSpec(value, spec) {
   if (!spec) return pyStr(value);
   const match = /^(.?[<>^=])?([+ -]?)(0?)(\d*)(,?)(?:\.(\d+))?([fdeEs%gn]?)$/.exec(spec);
   if (!match) return pyStr(value);

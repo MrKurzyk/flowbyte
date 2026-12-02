@@ -481,6 +481,7 @@ const FLOWCHART_QUESTIONS = [
     h: "Count each attempt inside the loop. After the loop, check whether the last password entered was right.",
   },
 ];
+/* Add the "Complete the flowchart" questions to the main list. */
 PRACTICE_QUESTIONS.push(
   ...FLOWCHART_QUESTIONS.map((question) => ({ ...question, k: "flow", v: "chart" })),
 );
@@ -502,7 +503,9 @@ const questionsIn = (kind) =>
 
 /** The open practice question, its correct run, and any files it uses. */
 let practiceIndex = -1,
+  /** The result of the last Check: { ok, message }, or null. */
   practiceResult = null,
+  /** The files a file-handling question starts with. */
   practiceFiles = null;
 /** The question's code with the gap line replaced by the given line. */
 const gapCode = (question, line) => {
@@ -587,7 +590,7 @@ function openPractice(number) {
     try {
       codeToCanvas(show, parsePython(show));
       drew = true;
-    } catch (error) {}
+    } catch {}
   if (!drew) {
     flow.n = [{ id: "s", t: "gT", tx: "Start", x: 30, y: 40 }];
     flow.e = [];
@@ -958,5 +961,7 @@ function showPracticeAnswer() {
   showPracticeResult(true, "Here’s the answer. Run the program to see how it works.");
 }
 
+/* Practice button: opens or closes practice mode. */
 $("#prb").onclick = () => (practiceIndex < 0 ? openPractice(0) : closePractice());
+/* The ✕ on the practice panel. */
 $("#pcl").onclick = closePractice;

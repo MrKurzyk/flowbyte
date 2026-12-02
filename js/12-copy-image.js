@@ -105,17 +105,18 @@ async function copyFlowchartImage() {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": pngPromise })]);
       copied = true;
     }
-  } catch (error) {}
+  } catch {}
   try {
     if (copied) setStatus("Picture copied. Paste it into your document (Ctrl+V).");
     else showImageDialog(await pngPromise);
-  } catch (drawError) {
+  } catch {
     setStatus("The picture couldn’t be made.");
   } finally {
     [selectedId, selectedIds, pendingArrow] = savedSelection;
     draw();
   }
 }
+/* Copy image button. */
 $("#img").onclick = copyFlowchartImage;
 /** Shows the flowchart picture in a dialog so it can be copied by right-clicking it. */
 function showImageDialog(blob) {
@@ -126,4 +127,5 @@ function showImageDialog(blob) {
   setStatus("Right-click the picture and choose Copy image.");
   dialog.onclose = () => URL.revokeObjectURL(imageUrl);
 }
+/* The ✕ on the picture dialog. */
 $("#imgx").onclick = () => $("#imgd").close();

@@ -7,10 +7,10 @@ function drawMimic() {
   const model = flow.mm,
     lampsAndSensors =
       model.lamps
-        .map((lamp, index) =>
+        .map((lamp) =>
           lamp.ic && LAMP_ICONS[lamp.ic]
-            ? lampIcon(lamp, index)
-            : `<circle class="ls" data-o="${lamp.o}" data-li="${index}" cx="${lamp.x}" cy="${lamp.y}" r="${lamp.r}" fill="${lamp.c}"${customiseMode && selectedLamp == index ? ' stroke="var(--acc)" stroke-width="2.5"' : ""}/>`,
+            ? lampIcon(lamp)
+            : `<circle class="ls" data-o="${lamp.o}" cx="${lamp.x}" cy="${lamp.y}" r="${lamp.r}" fill="${lamp.c}"/>`,
         )
         .join("") +
       model.inps
@@ -38,7 +38,7 @@ function drawMimic() {
           .join("")
       : "";
   $("#mimic").innerHTML =
-    `<svg viewBox="0 0 260 210" role="img" aria-label="${escapeHtml(model.name)} mimic"${customiseMode ? ' class="cm"' : ""}>${mimicBackground(flow.m)}${model.img ? `<image href="${model.img}" width="260" height="210" preserveAspectRatio="xMidYMid slice"/>` : ""}${lampsAndSensors}${labels}</svg>`;
+    `<svg viewBox="0 0 260 210" role="img" aria-label="${escapeHtml(model.name)} mimic">${mimicBackground(flow.m)}${lampsAndSensors}${labels}</svg>`;
   $("#mimic")
     .querySelectorAll("text.lt")
     .forEach((text) => {
@@ -99,11 +99,13 @@ function setUpMimic() {
 }
 /** Kept empty on purpose: the app never makes sound, the foghorn is shown visually. */
 function soundHorn() {}
+/* "Show labels" tick box under the mimic. */
 $("#lbl").onchange = (event) => {
   showLabels = event.target.checked;
   $("#lgd").classList.toggle("on", showLabels);
   drawMimic();
 };
+/** Whether the mimic is popped out, and the drags that move or resize it or the side panel. */
 let mimicFloating = false,
   floatDrag = null,
   resizeRight = null,
@@ -114,6 +116,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 /** The widest the side panel can be dragged: wider in GCSE mode so Python and ERL fit side by side. */
 const maxAsideWidth = () =>
   isGcse ? Math.max(480, innerWidth - 380) : Math.max(480, innerWidth - 520);
+/** Pops the mimic out into a floating window, or docks it back in the side panel. */
 function toggleMimicPopOut() {
   const panel = $("#mbox");
   if (!mimicFloating) {
@@ -133,7 +136,9 @@ function toggleMimicPopOut() {
   drawMimic();
   layoutAside();
 }
+/* Pop out / Dock button. */
 $("#pop").onclick = toggleMimicPopOut;
+/* Starts moving or resizing the floating mimic window. */
 $("#mbox").addEventListener("pointerdown", (event) => {
   if (!mimicFloating) return;
   const panel = $("#mbox");
@@ -149,10 +154,12 @@ $("#mbox").addEventListener("pointerdown", (event) => {
     event.preventDefault();
   }
 });
+/* The grip between the canvas and the side panel: drag it to change the panel width. */
 $("#gut").addEventListener("pointerdown", (event) => {
   gripDragging = true;
   event.preventDefault();
 });
+/* The grip can also be moved with the left and right arrow keys. */
 $("#gut").addEventListener("keydown", (event) => {
   if (event.key == "ArrowLeft" || event.key == "ArrowRight") {
     $("main").style.setProperty(
@@ -164,6 +171,7 @@ $("#gut").addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 });
+/* Moves or resizes the floating mimic, or the side panel, while dragging. */
 addEventListener("pointermove", (event) => {
   const panel = $("#mbox");
   if (floatDrag) {
@@ -200,12 +208,15 @@ addEventListener("pointermove", (event) => {
     }
   }
 });
+/** A left-edge resize of the floating mimic, and whether a refit is waiting for the next frame. */
 let resizeLeft = null,
   fitFramePending = false;
+/* Ends any mimic or panel drag. */
 addEventListener("pointerup", () => {
   floatDrag = resizeRight = resizeLeft = null;
   gripDragging = false;
 });
+/* Clicking a sensor on the mimic picture switches that input on or off. */
 $("#mimic").addEventListener("pointerdown", (event) => {
   const sensor = event.target.closest("circle[data-i]");
   if (
@@ -217,85 +228,9 @@ $("#mimic").addEventListener("pointerdown", (event) => {
     paintMimic();
   }
 });
-let lampSnapshot = null,
-  sensorDrag = null,
-  dragInputIndex = null;
-/** Returns the colour if it is a valid hex colour, otherwise the fallback. */
-const safeColour = (colour, fallback) =>
-    /^#[0-9a-fA-F]{3,8}$/.test(colour || "") ? colour : fallback,
-  /** Returns the value as a number, or the fallback if it is not a number. */
-  safeNumber = (value, fallback) =>
-    value !== "" && value != null && isFinite(+value) ? +value : fallback,
-  /** Keeps only letters, digits and underscores, up to 24 characters. */
-  safeName = (value) =>
-    String(value || "")
-      .replace(/\W/g, "")
-      .slice(0, 24);
-/** Checks a mimic model from a save link and fills any gaps from the built-in mimic. */
-function cleanMimicModel(saved, mimicKey) {
-  const fresh = mimicModel(mimicKey);
-  if (!saved || typeof saved != "object") return fresh;
-  return {
-    ver: safeNumber(saved.ver, 0),
-    name: String(saved.name || fresh.name).slice(0, 60),
-    lamps: (Array.isArray(saved.lamps) ? saved.lamps : fresh.lamps)
-      .filter((lamp) => lamp && safeName(lamp.o))
-      .slice(0, 60)
-      .map((lamp) => ({
-        o: safeName(lamp.o),
-        x: safeNumber(lamp.x, 130),
-        y: safeNumber(lamp.y, 100),
-        r: clamp(safeNumber(lamp.r, 9), 2, 30),
-        c: safeColour(lamp.c, "#30c46b"),
-        lb: String(lamp.lb || "").slice(0, 40),
-        ic: LAMP_ICONS[lamp.ic] ? lamp.ic : "",
-        sd: lamp.sd == "l" || lamp.sd == "r" ? lamp.sd : "",
-      })),
-    inps: (Array.isArray(saved.inps) ? saved.inps : fresh.inps)
-      .filter((input) => input && safeName(input.k))
-      .slice(0, 30)
-      .map((input) => ({
-        k: safeName(input.k),
-        l: String(input.l || input.k).slice(0, 40),
-        mom: !!input.mom,
-        ...(input.x != null
-          ? {
-              x: safeNumber(input.x, 20),
-              y: safeNumber(input.y, 196),
-              r: clamp(safeNumber(input.r, 7), 2, 30),
-            }
-          : {}),
-        ...(input.bg ? { bg: 1 } : {}),
-        ...(input.sd == "l" || input.sd == "r" ? { sd: input.sd } : {}),
-        ...(input.auto ? { auto: 1 } : {}),
-        ...(input.an
-          ? (() => {
-              const min = safeNumber(input.min, 0),
-                max = Math.max(min + 1, safeNumber(input.max, 100));
-              return {
-                an: 1,
-                min: min,
-                max: max,
-                v: clamp(safeNumber(input.v, min), min, max),
-                u: String(input.u || "").slice(0, 6),
-              };
-            })()
-          : {}),
-      })),
-    latch: Object.fromEntries(
-      Object.entries(saved.latch && typeof saved.latch == "object" ? saved.latch : {})
-        .map(([output, input]) => [safeName(output), safeName(input)])
-        .filter(([output, input]) => output && input),
-    ),
-    sh: [],
-    img:
-      typeof saved.img == "string" &&
-      /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(saved.img)
-        ? saved.img
-        : "",
-  };
-}
-const DONE_PROMISE = Promise.resolve(null);
+/** Returns the value as a number, or the fallback if it is not a number. */
+const safeNumber = (value, fallback) =>
+  value !== "" && value != null && isFinite(+value) ? +value : fallback;
 /** Updates the mimic picture to match the current outputs and inputs (lamps on/off, sliders, readouts). */
 function paintMimic() {
   soundHorn();
@@ -336,14 +271,14 @@ function paintMimic() {
     let visible = 0;
     try {
       visible = evalExpr(element.dataset.ex);
-    } catch (ignored) {}
+    } catch {}
     element.classList.toggle("on", !!visible);
   });
   const drawExtra = MIMICS[flow.m] && MIMICS[flow.m].paint;
   if (drawExtra)
     try {
       drawExtra();
-    } catch (paintError) {}
+    } catch {}
 }
 /** Switches an output on or off. Outputs that release a latched input (like the crossing button) reset it. */
 function setOutput(name, on) {
@@ -354,7 +289,7 @@ function setOutput(name, on) {
 }
 /* engine */
 /** The run speed chosen on the Speed slider. */
-const speed = () => +$("#spd").value;
+const runSpeed = () => +$("#spd").value;
 /** Stops the KS3 flowchart that is running, with an optional message. */
 function stopRun(message) {
   clearTimeout(ks3Run && ks3Run.timer);
@@ -370,11 +305,11 @@ function runOneBlock(force) {
   if (block.t == "wait") {
     if (!ks3Run.until) {
       try {
-        doCalc(block);
+        runCalculation(block);
       } catch (error) {
         return stopRun(error.message);
       }
-      ks3Run.until = Date.now() + (block.s * 1000) / speed();
+      ks3Run.until = Date.now() + (block.s * 1000) / runSpeed();
     }
     if (!force && Date.now() < ks3Run.until) return;
     ks3Run.until = 0;
@@ -386,7 +321,6 @@ function runOneBlock(force) {
     const returnArrow = chartOf(frame.ch).e.find((edge) => edge.f == frame.ret && edge.p == "next");
     if (!returnArrow) return stopRun("Stopped: no arrow leaves the subprogram block.");
     ks3Run.cur = returnArrow.t;
-    showCurrentChart();
     draw();
     return;
   } else if (block.t == "sub") {
@@ -397,7 +331,6 @@ function runOneBlock(force) {
     ks3Run.stack.push({ ch: ks3Run.ch, ret: block.id });
     ks3Run.ch = block.c;
     ks3Run.cur = subStart.id;
-    showCurrentChart();
     draw();
     return;
   }
@@ -419,7 +352,7 @@ function runOneBlock(force) {
   if (!nextArrow)
     return stopRun(
       "Stopped: no arrow leaves “" +
-        label(block) +
+        blockLabel(block) +
         "”" +
         (block.t == "dec" ? " (" + port + ")" : "") +
         ".",
@@ -445,12 +378,14 @@ function startRun() {
 function runLoop() {
   if (!ks3Run) return;
   runOneBlock();
-  if (ks3Run) ks3Run.timer = setTimeout(runLoop, 260 / speed());
+  if (ks3Run) ks3Run.timer = setTimeout(runLoop, 260 / runSpeed());
 }
+/* Run button. */
 $("#run").onclick = () => {
   startRun();
   if (ks3Run) runLoop();
 };
+/* Step button: runs one block at a time. */
 $("#step").onclick = () => {
   if (!ks3Run) {
     startRun();
@@ -459,6 +394,7 @@ $("#step").onclick = () => {
   clearTimeout(ks3Run.timer);
   runOneBlock(true);
 };
+/* Stop button: stops the run and switches every output off. */
 $("#stop").onclick = () => {
   stopRun("Stopped.");
   liveOutputs = {};

@@ -65,6 +65,7 @@ class PyDict {
     return this.m.size;
   }
 }
+/** Python keywords (cannot be used as names). */
 const PY_KEYWORDS = new Set([
   "if",
   "elif",
@@ -88,6 +89,7 @@ const PY_KEYWORDS = new Set([
   "from",
   "is",
 ]);
+/** Python features that are not supported, with the message to show if a student uses one. */
 const UNSUPPORTED = {
   class: "classes aren't supported yet",
   try: "try/except isn't supported yet",
@@ -391,8 +393,7 @@ function parsePython(src, mode, lineOffset) {
       next();
       const fileVar = expect("name", undefined, "expected a name after 'as'").v;
       const withBody = parseBlock();
-      const targetName = { k: "name", id: fileVar, s: openExpr.s, e: openExpr.s, ln: startTok.ln },
-        source = tokens.src || "";
+      const targetName = { k: "name", id: fileVar, s: openExpr.s, e: openExpr.s, ln: startTok.ln };
       return [
         {
           k: "assign",

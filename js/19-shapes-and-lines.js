@@ -2,11 +2,14 @@
 
 /* ---- placing shapes: click-to-place or drag from the toolbar ---- */
 let placing = null;
+/** The faint copy of a shape that follows the pointer while placing a new block. */
 const ghost = document.createElement("div");
 ghost.id = "ghost";
 ghost.setAttribute("aria-hidden", "true");
 document.body.append(ghost);
+/** The original click handler of each shape button, so a click can still add a block. */
 const SHAPE_BUTTON_HANDLERS = {};
+/* Keyboard presses on a shape button still add the block straight away. */
 document.querySelectorAll("[data-add]").forEach((button) => {
   SHAPE_BUTTON_HANDLERS[button.dataset.add] = button.onclick;
   button.onclick = (event) => {
@@ -20,7 +23,7 @@ document.querySelectorAll("[data-add]").forEach((button) => {
 /** Builds the SVG for the "ghost" shape that follows the pointer while you place a new block. */
 function ghostShapeSvg(kind) {
   const width = blockWidth,
-    height = kind == "dec" ? 60 : BLOCK_H,
+    height = kind == "dec" ? 60 : BLOCK_HEIGHT,
     labelText = document.querySelector(`[data-add=${kind}] span`).textContent;
   let shape;
   if (kind == "term")
@@ -71,6 +74,7 @@ function placeShapeAt(kind, clientX, clientY) {
   showInspector();
   return true;
 }
+/* Pressing on a shape button starts placing that shape: drag it onto the canvas, or click then click the canvas. */
 document.querySelectorAll("[data-add]").forEach((button) => {
   button.style.touchAction = "none";
   button.addEventListener("pointerdown", (event) => {
@@ -97,12 +101,14 @@ document.querySelectorAll("[data-add]").forEach((button) => {
     document.body.classList.add("placing");
   });
 });
+/* The ghost shape follows the pointer. */
 addEventListener("pointermove", (event) => {
   if (!placing) return;
   moveGhost(event.clientX, event.clientY);
   if (placing.down && Math.hypot(event.clientX - placing.sx, event.clientY - placing.sy) > 6)
     placing.moved = true;
 });
+/* Releasing after a drag drops the shape where the pointer is; releasing after a click waits for a click on the canvas. */
 addEventListener("pointerup", (event) => {
   if (!placing || !placing.down) return;
   placing.down = false;
@@ -118,6 +124,7 @@ addEventListener("pointerup", (event) => {
     } else setStatus("Drop it on the flowchart area to add it.");
   } else setStatus("Click on the flowchart where you want it. Press Esc to cancel.");
 });
+/* Clicking the canvas places a shape that was picked with a click. */
 $("#cv").addEventListener(
   "pointerdown",
   (event) => {
@@ -130,6 +137,7 @@ $("#cv").addEventListener(
   },
   { capture: true },
 );
+/* Esc cancels placing a shape. */
 addEventListener("keydown", (event) => {
   if (event.key == "Escape" && placing) stopPlacing("Cancelled.");
 });
@@ -141,64 +149,5 @@ function setAdvancedOpen(open) {
   layoutAside();
   $("#advt").setAttribute("aria-expanded", open);
 }
+/* Advanced button in the shapes bar. */
 $("#advt").onclick = () => setAdvancedOpen($("#adv").hidden);
-
-/* ---- line jumps where arrows cross ---- */
-/** Adds small "hops" where horizontal arrows cross vertical ones, so crossing lines are easy to tell apart. */
-function lineJumps(routes) {
-  const paths = routes.map((path) =>
-      path && path[0] == "M" && !path.includes("A")
-        ? path
-            .slice(1)
-            .split("L")
-            .map((point) => point.split(",").map(Number))
-        : null,
-    ),
-    verticals = [],
-    jumpRadius = 6;
-  paths.forEach((points, index) => {
-    if (!points) return;
-    for (let segment = 1; segment < points.length; segment++) {
-      const start = points[segment - 1],
-        end = points[segment];
-      if (start[0] == end[0] && start[1] != end[1])
-        verticals.push({
-          i: index,
-          x: start[0],
-          y0: Math.min(start[1], end[1]),
-          y1: Math.max(start[1], end[1]),
-        });
-    }
-  });
-  return paths.map((points, index) => {
-    if (!points) return routes[index] || "";
-    let path = "M" + points[0].join(",");
-    for (let segment = 1; segment < points.length; segment++) {
-      const start = points[segment - 1],
-        end = points[segment];
-      if (start[1] == end[1] && start[0] != end[0]) {
-        const direction = end[0] > start[0] ? 1 : -1,
-          lineY = start[1];
-        const crossings = verticals
-          .filter(
-            (vertical) =>
-              vertical.i != index &&
-              vertical.y0 < lineY - 1 &&
-              vertical.y1 > lineY + 1 &&
-              (vertical.x - start[0]) * direction > jumpRadius + 2 &&
-              (end[0] - vertical.x) * direction > jumpRadius + 2,
-          )
-          .map((vertical) => vertical.x)
-          .sort((first, second) => (first - second) * direction)
-          .filter(
-            (crossX, position, list) =>
-              position == 0 || Math.abs(crossX - list[position - 1]) > 2 * jumpRadius + 2,
-          );
-        for (const crossX of crossings)
-          path += `L${crossX - jumpRadius * direction},${lineY}A${jumpRadius},${jumpRadius} 0 0 ${direction > 0 ? 1 : 0} ${crossX + jumpRadius * direction},${lineY}`;
-      }
-      path += "L" + end.join(",");
-    }
-    return path;
-  });
-}

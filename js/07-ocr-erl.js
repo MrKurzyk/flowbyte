@@ -155,9 +155,7 @@ function pythonToErl(src) {
         return (
           "print(" +
           args
-            .map((arg, index) =>
-              args.length > 1 && !isStringValued(arg) ? asString(arg) : emitExpr(arg),
-            )
+            .map((arg) => (args.length > 1 && !isStringValued(arg) ? asString(arg) : emitExpr(arg)))
             .join(' + " " + ') +
           ")"
         );
@@ -439,6 +437,7 @@ function highlightErl(erlText) {
     })
     .join("\n");
 }
+/** True while the OCR Exam Reference Language view is showing. */
 let erlVisible = false;
 /** Shows the ERL view (visible = true) or the Python code (visible = false). */
 function showErl(visible) {
@@ -494,6 +493,7 @@ function updateErl() {
   $("#erlv").innerHTML = highlightErl(erlText);
 }
 
+/* The Python / ERL / Both buttons above the code. */
 $("#vpy").onclick = () => setCodeView("py");
 $("#verl").onclick = () => setCodeView("erl");
 $("#vboth").onclick = () => setCodeView("both");

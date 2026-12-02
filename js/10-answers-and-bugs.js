@@ -806,6 +806,7 @@ const MODEL_ANSWERS = {
 };
 /** Whether the teacher code has been entered (only until the page is closed). */
 let teacherUnlocked = false;
+/** A hash of the teacher code, so the code itself is not in the page. */
 const TEACHER_CODE_HASH = 4224957376;
 /** A simple number made from the teacher code, so the code itself is not written in the page. */
 const hashCode = (code) => {
@@ -1487,7 +1488,7 @@ function loadSolution(solution) {
   selectedIds = new Set();
   pendingArrow = null;
   routeCache.k = "";
-  tidy();
+  tidyFlowchart();
   if (flow.n.some((block) => block.t == "sub" || block.nm)) setAdvancedOpen(true);
   draw();
   showInspector();

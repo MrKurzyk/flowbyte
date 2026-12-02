@@ -20,6 +20,7 @@ function setTheme(theme) {
   updateThemeButtons();
   if (flow && !document.body.classList.contains("home")) draw();
 }
+/* Dark mode is the default. */
 document.documentElement.dataset.theme = "dark";
 updateThemeButtons();
 document
@@ -29,4 +30,4 @@ document
   );
 try {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButtons);
-} catch (error) {}
+} catch {}
