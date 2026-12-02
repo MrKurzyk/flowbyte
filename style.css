@@ -1491,11 +1491,11 @@ body:not(.gcse) .gco {
 .pend polygon {
   stroke-dasharray: 5 3;
 }
-.cur rect,
-.cur polygon {
-  stroke: var(--hl);
-  stroke-width: 4;
-  fill: rgba(242, 169, 0, 0.5);
+/* The block that is running: the same glowing yellow outline as the blocks a failed check points at. */
+.nd.cur > :is(rect, polygon, path):first-of-type {
+  stroke: var(--hl) !important;
+  stroke-width: 4 !important;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hl) 80%, transparent));
 }
 .pt {
   border-collapse: collapse;

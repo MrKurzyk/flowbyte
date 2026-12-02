@@ -86,11 +86,12 @@ function setUpMimic() {
     const mimic = MIMICS[flow.m];
     if (mimic && mimic.init) mimic.init();
   }
+  /* Each input button switches its input on, and pressing it again switches it off. */
   document.querySelectorAll("[data-in]").forEach(
     (button) =>
       (button.onclick = () => {
         const name = button.dataset.in;
-        liveInputs[name] = currentMimic().mom.includes(name) ? true : !liveInputs[name];
+        liveInputs[name] = !liveInputs[name];
         paintMimic();
       }),
   );
@@ -224,7 +225,7 @@ $("#mimic").addEventListener("pointerdown", (event) => {
     !flow.mm.inps.some((input) => input.k == sensor.dataset.i && (input.an || input.auto))
   ) {
     const name = sensor.dataset.i;
-    liveInputs[name] = currentMimic().mom.includes(name) ? true : !liveInputs[name];
+    liveInputs[name] = !liveInputs[name];
     paintMimic();
   }
 });
