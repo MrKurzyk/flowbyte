@@ -7,7 +7,13 @@ function traceAdd(column, value) {
   if (column != "OUTPUT" && !traceTable.cols.includes(column)) traceTable.cols.push(column);
   const line = gcseRun ? gcseRun.ln : 0;
   let lastRow = traceTable.rows[traceTable.rows.length - 1];
-  if (!lastRow || column in lastRow.cells)
+  /* A new row when this column already has a value on the row, or (when running code) when the line changes.
+     Practice runs have no mode, so their trace tables stay compact. */
+  if (
+    !lastRow ||
+    column in lastRow.cells ||
+    (gcseRun && gcseRun.mode == "code" && lastRow.ln != line)
+  )
     traceTable.rows.push((lastRow = { ln: line, cells: {} }));
   lastRow.cells[column] = value;
   if (traceTable.rows.length > 3000) traceTable.rows.shift();
@@ -47,6 +53,24 @@ function askForInput(prompt) {
   $("#cin").value = "";
   $("#cin").focus();
 }
+/** A value as it is shown in the trace table, shortened so huge lists and strings don't slow the program down. */
+function traceText(value) {
+  if (value === "") return '""';
+  if (typeof value == "string") return value.length > 200 ? value.slice(0, 200) + "…" : value;
+  if (Array.isArray(value) && value.length > 30) {
+    const shown = value.slice(0, 30).map((item) => traceText(item));
+    return (
+      (value.tup ? "(" : "[") +
+      shown.join(", ") +
+      ", … " +
+      value.length +
+      " items" +
+      (value.tup ? ")" : "]")
+    );
+  }
+  const text = pyStr(value);
+  return text.length > 300 ? text.slice(0, 300) + "…" : text;
+}
 /** Sets up a fresh environment for running Python: the charts to run, the mode (code or chart), the global variables and the imports. */
 function makePyEnv(charts, mode) {
   pyEnv = {
@@ -60,10 +84,7 @@ function makePyEnv(charts, mode) {
       traceAdd("OUTPUT", text.replace(/\n$/, ""));
     },
     set: (frame, name, value) =>
-      traceAdd(
-        frame.fn ? `${name} (${frame.fn})` : name,
-        value === "" ? '""' : typeof value == "string" ? value : pyStr(value),
-      ),
+      traceAdd(frame.fn ? `${name} (${frame.fn})` : name, traceText(value)),
   };
   if (mode == "code")
     for (const importStmt of charts._imp || []) {
@@ -186,6 +207,8 @@ function gcsePump(single) {
           "the program ran for a very long time - is there a loop that never ends?",
         );
       stepsThisTick++;
+      /* When stepping through code, skip the Start and End blocks, which have no line to show. */
+      if (single && gcseRun.mode == "code" && !gcseRun.ln) continue;
       const fastMode = runSpeed() >= 4;
       if (single || !fastMode || stepsThisTick >= 400) {
         gcseShow();
@@ -236,6 +259,15 @@ function gcseDone() {
   traceRender();
   setStatus("Finished.");
 }
+/** Turns the browser's own "too big" errors into Python-style errors a student can understand. */
+function friendlyJsError(error) {
+  if (error instanceof RangeError) {
+    if (/call stack/i.test(error.message))
+      return new PyError("RecursionError", "maximum recursion depth exceeded");
+    return new PyError("MemoryError", "a string or list got too big to store");
+  }
+  return error;
+}
 /** Friendly names for the app's own error types. */
 const ERROR_NAMES = { NotSupported: "Not supported yet", FlowchartError: "Flowchart problem" };
 /** Shows an error in the console, with its line or block highlighted, in student-friendly words. */
@@ -246,6 +278,7 @@ function gcseError(error, mode) {
     clearTimeout(gcseRun.timer);
   }
   $("#cform").hidden = true;
+  error = friendlyJsError(error);
   const errorType = error instanceof PyError ? error.t : "Error";
   let where = "";
   if (mode == "chart" && pyEnv && pyEnv.where) {

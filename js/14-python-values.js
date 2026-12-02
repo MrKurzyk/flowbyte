@@ -32,18 +32,34 @@ const isNumber = (value) =>
   /** Makes a Python number: a float (PyFloat) or a plain int. */
   makeNumber = (number, isFloat) => (isFloat ? new PyFloat(number) : number);
 /** Formats a float the way Python prints it (e.g. 2.0, 0.1, 1e-05). */
-const formatFloat = (number) =>
-  !isFinite(number)
-    ? number > 0
-      ? "inf"
-      : number < 0
-        ? "-inf"
-        : "nan"
-    : Number.isInteger(number) && Math.abs(number) < 1e16
-      ? number.toFixed(1)
-      : Math.abs(number) >= 1e16
-        ? String(number).replace(/e\+?/, "e+").replace(/e\+-/, "e-")
-        : String(number);
+const formatFloat = (number) => {
+  if (!isFinite(number)) return number > 0 ? "inf" : number < 0 ? "-inf" : "nan";
+  if (Object.is(number, -0)) return "-0.0";
+  const size = Math.abs(number);
+  /* Python switches to e-notation below 0.0001 and from 1e16, always with a sign and two digits. */
+  if (size && (size < 1e-4 || size >= 1e16)) {
+    const [mantissa, exponent] = number.toExponential().split("e");
+    return (
+      mantissa +
+      "e" +
+      (exponent[0] == "-" ? "-" : "+") +
+      exponent.replace(/^[-+]/, "").padStart(2, "0")
+    );
+  }
+  return Number.isInteger(number) ? number.toFixed(1) : String(number);
+};
+/** Like toFixed, but an exact half rounds to the even digit, as Python's formatting does (2.25 → "2.2"). */
+function toFixedPython(number, places) {
+  const size = Math.abs(number),
+    longText = size.toFixed(Math.min(100, places + 30)),
+    [wholePart, fractionPart = ""] = longText.split("."),
+    lastDigit = +(places > 0 ? fractionPart[places - 1] : wholePart[wholePart.length - 1]);
+  const text =
+    /^50*$/.test(fractionPart.slice(places)) && lastDigit % 2 == 0
+      ? wholePart + (places > 0 ? "." + fractionPart.slice(0, places) : "")
+      : size.toFixed(places);
+  return (number < 0 || Object.is(number, -0) ? "-" : "") + text;
+}
 /** The text Python's str() and print() give for a value. */
 function pyStr(value) {
   return value instanceof PyMod
@@ -73,7 +89,11 @@ function pyStr(value) {
                       "}"
                     : value && value.fnRef
                       ? `<function ${value.fnRef}>`
-                      : String(value);
+                      : typeof value == "number" && !isFinite(value)
+                        ? formatFloat(value)
+                        : typeof value == "number" && Math.abs(value) >= 1e21
+                          ? BigInt(value).toString()
+                          : String(value);
 }
 /** The text Python's repr() gives (strings get quotes). */
 function pyRepr(value) {
@@ -174,7 +194,7 @@ function arithmetic(operator, left, right) {
       if (code == "r") return pyRepr(arg);
       if (code == "d") return String(Math.trunc(numValue(arg)));
       const precisionMatch = /\.(\d+)/.exec(spec);
-      return numValue(arg).toFixed(precisionMatch ? +precisionMatch[1] : 6);
+      return toFixedPython(numValue(arg), precisionMatch ? +precisionMatch[1] : 6);
     });
   }
   if (operator == "+" && typeof left == "string")
@@ -763,9 +783,9 @@ function applyFormatSpec(value, spec) {
   ) {
     let number = numValue(value);
     if (type == "%") number *= 100;
-    text = number.toFixed(precision ? +precision : 6);
+    text = toFixedPython(number, precision ? +precision : 6);
   } else if (isNumber(value) && (type == "f" || type == "%"))
-    text = numValue(value).toFixed(precision ? +precision : 6);
+    text = toFixedPython(numValue(value), precision ? +precision : 6);
   else if (isNumber(value) && (type == "e" || type == "E")) {
     text = numValue(value)
       .toExponential(precision ? +precision : 6)

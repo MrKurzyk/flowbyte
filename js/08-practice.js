@@ -926,6 +926,8 @@ function runPracticeProgram(src, inputs, mode, givenCharts) {
       if (++steps > 200000) throw Error("ran too long");
     }
     return { lines: printed.join("").replace(/\n$/, "").split("\n"), tr: traceTable, files: FILES };
+  } catch (error) {
+    throw friendlyJsError(error);
   } finally {
     pyEnv = savedEnv;
     traceTable = savedTrace;

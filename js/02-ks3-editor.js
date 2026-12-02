@@ -618,6 +618,17 @@ const RESERVED_WORDS = [
   "round",
   "int",
   "rand",
+  /* Words that mean something else in flowcharts and Python, which would confuse students. */
+  "if",
+  "else",
+  "while",
+  "for",
+  "do",
+  "end",
+  "start",
+  "input",
+  "output",
+  "print",
 ];
 /** Splits a KS3 expression (in a Process calculation or Decision condition) into numbers, names and operators. */
 function tokenizeExpr(text) {
@@ -860,13 +871,20 @@ function showVariableValues() {
 function renameVar(index, newName) {
   newName = newName.replace(/\W/g, "");
   const oldName = flow.vars[index].k;
-  if (
-    !newName ||
-    /^\d/.test(newName) ||
-    RESERVED_WORDS.includes(newName) ||
-    flow.vars.some((other) => other.k == newName) ||
-    currentMimic().inp[newName] !== undefined
-  ) {
+  if (newName == oldName) return renderVariables();
+  const problem = !newName
+    ? "A variable needs a name."
+    : /^\d/.test(newName)
+      ? "A variable name can’t start with a number."
+      : RESERVED_WORDS.includes(newName.toLowerCase())
+        ? "“" + newName + "” is a special word, so it can’t be a variable name."
+        : flow.vars.some((other) => other.k == newName)
+          ? "There is already a variable called “" + newName + "”."
+          : currentMimic().inp[newName] !== undefined
+            ? "“" + newName + "” is already the name of an input on this mimic."
+            : "";
+  if (problem) {
+    setStatus(problem + " The name was not changed.");
     renderVariables();
     return;
   }
