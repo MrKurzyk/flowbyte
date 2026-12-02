@@ -1,6 +1,6 @@
 /* FlowByte: KS3 mimic panel (drawing, pop out, labels, paint) and the KS3 run engine (step, run, stop). */
 
-/* mimic */
+/* ---- the mimic panel ---- */
 /** Draws the mimic picture with its lamps, sensors and (if Show labels is on) their name labels. */
 function drawMimic() {
   scheduleHistory();
@@ -287,7 +287,7 @@ function setOutput(name, on) {
   if (on && latchedInput) liveInputs[latchedInput] = false;
   paintMimic();
 }
-/* engine */
+/* ---- running a KS3 flowchart ---- */
 /** The run speed chosen on the Speed slider. */
 const runSpeed = () => +$("#spd").value;
 /** Stops the KS3 flowchart that is running, with an optional message. */

@@ -1,7 +1,5 @@
 /* FlowByte: The Files box (kept in memory only) and teacher task links. */
 
-/* ---- offline copy ---- */
-
 /* ---- Files box (kept in memory only) ---- */
 /** Draws the Files box: one editable text area per file in FILES, with rename and delete buttons. */
 function renderFilesBox() {

@@ -1,7 +1,7 @@
 /* FlowByte: Check my flowchart: structure checks, a quick test run, safety rules and GCSE runtime errors. */
 
 /* ---- Check my flowchart ---- */
-/* ---- Check: a quick test run that presses every button, to find logic mistakes ---- */
+/** Rules a KS3 test run must not break, per mimic: [test on a snapshot, message, "warn" or "tip", minimum seconds]. */
 const SAFETY_RULES = {
   cross: [
     [

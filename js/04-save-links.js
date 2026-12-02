@@ -1,7 +1,6 @@
 /* FlowByte: Save links: compress the flowchart into a link and load it back, plus migrating old names. */
 
-/* python */
-/* save link */
+/* ---- save links ---- */
 /** The object that goes into a save link: the mimic and flowchart in KS3, or the code and charts in GCSE. */
 const saveObject = () =>
   isGcse
