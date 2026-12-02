@@ -3294,3 +3294,326 @@ body.p2mode #home {
 .eg:hover .dir {
   stroke: var(--acc);
 }
+
+/* The "Aa" bigger text button. */
+.fsb {
+  font:
+    700 13px/1 Georgia,
+    "Times New Roman",
+    serif;
+  padding: 6px 9px;
+  min-width: 38px;
+}
+.fsb span {
+  font-size: 18px;
+}
+.fsb.on {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+.hfs {
+  position: absolute;
+  top: 14px;
+  right: 112px;
+}
+
+/* ---- Bigger text: every font size above, 25% bigger. The flowchart and mimic drawings keep their size. ---- */
+html.bigtext body {
+  font-size: 17.5px;
+}
+html.bigtext h1 {
+  font-size: 22.5px;
+}
+html.bigtext .anl {
+  font-size: 16.2px;
+}
+html.bigtext .tools b {
+  font-size: 13.8px;
+}
+html.bigtext .lgd {
+  font-size: 15px;
+}
+html.bigtext #infod h3 {
+  font-size: 22.5px;
+}
+html.bigtext #infox {
+  font-size: 20px;
+}
+html.bigtext .infob {
+  font-size: 17.5px;
+}
+html.bigtext .infob h4 {
+  font-size: 18.8px;
+}
+html.bigtext .infob table {
+  font-size: 16.2px;
+}
+html.bigtext .hinf {
+  font-size: 21.2px;
+}
+html.bigtext #imgd h3 {
+  font-size: 20px;
+}
+html.bigtext #imgx {
+  font-size: 20px;
+}
+html.bigtext .fn {
+  font-size: 15.6px;
+}
+html.bigtext .fi textarea {
+  font-size: 15.6px;
+}
+html.bigtext #psel {
+  font-size: 16.2px;
+}
+html.bigtext .pcode {
+  font-size: 16.2px;
+}
+html.bigtext .perr {
+  font-size: 16.2px;
+}
+html.bigtext .perr .grow input {
+  font-size: 16.2px;
+}
+html.bigtext .pq {
+  font-size: 17.5px;
+}
+html.bigtext #pans {
+  font-size: 16.2px;
+}
+html.bigtext .pres {
+  font-size: 16.2px;
+}
+html.bigtext #erlv {
+  font-size: 16.2px;
+}
+html.bigtext .erln {
+  font-size: 15px;
+}
+html.bigtext .vsw button {
+  font-size: 16.2px;
+}
+html.bigtext #c2f,
+html.bigtext #f2c {
+  font-size: 15.6px;
+}
+html.bigtext #bpop .ph b {
+  font-size: 16.2px;
+}
+html.bigtext #popb .decq {
+  font-size: 20px;
+}
+html.bigtext #popb .decq select,
+html.bigtext #popb .decq input {
+  font-size: 18.8px;
+}
+html.bigtext #popb .dmode {
+  font-size: 15px;
+}
+html.bigtext #popb select.mini {
+  font-size: 15px;
+}
+html.bigtext #chk .ch1 b {
+  font-size: 18.8px;
+}
+html.bigtext .chks {
+  font-size: 15px;
+}
+html.bigtext #chkx {
+  font-size: 18.8px;
+}
+html.bigtext #chkl li {
+  font-size: 16.2px;
+}
+html.bigtext #chkl i {
+  font-size: 18.8px;
+}
+html.bigtext .cht button {
+  font-size: 16.2px;
+}
+html.bigtext .cht button span {
+  font-size: 14.4px;
+}
+html.bigtext .chx {
+  font-size: 15px;
+}
+html.bigtext .chlb {
+  font-size: 15.6px;
+}
+html.bigtext .chcard .chh {
+  font-size: 15.6px;
+}
+html.bigtext .chhb {
+  font-size: 15.6px;
+}
+html.bigtext .chd {
+  font-size: 15.6px;
+}
+html.bigtext .chcard .chr {
+  font-size: 15.6px;
+}
+html.bigtext .chta {
+  font-size: 14.4px;
+}
+html.bigtext .chn {
+  font-size: 15.6px;
+}
+html.bigtext #chl .lv {
+  font-size: 13.8px;
+}
+html.bigtext #chl .bt {
+  font-size: 13.1px;
+}
+html.bigtext .pt {
+  font-size: 16.2px;
+}
+html.bigtext pre {
+  font-size: 15px;
+}
+html.bigtext #tsk summary {
+  font-size: 16.2px;
+}
+html.bigtext #tsk .tr {
+  font-size: 16.2px;
+}
+html.bigtext .tskx {
+  font-size: 15px;
+}
+html.bigtext .tskm {
+  font-size: 16.2px;
+}
+html.bigtext .tskm b {
+  font-size: 15px;
+}
+html.bigtext #popb textarea {
+  font-size: 15px;
+}
+html.bigtext #insp textarea {
+  font-size: 15px;
+}
+html.bigtext .ed {
+  font-size: 16.2px;
+}
+html.bigtext #con {
+  font-size: 16.2px;
+}
+html.bigtext #trace table {
+  font-size: 15px;
+}
+html.bigtext .hhead h2 {
+  font-size: 42.5px;
+}
+html.bigtext .hhead p {
+  font-size: 20px;
+}
+html.bigtext .card b {
+  font-size: 26.2px;
+}
+html.bigtext .tag {
+  font-size: 13.8px;
+}
+html.bigtext #hm .hmname {
+  font-size: 22.5px;
+}
+html.bigtext .mph h3 {
+  font-size: 32.5px;
+}
+html.bigtext .mcard b {
+  font-size: 20px;
+}
+html.bigtext .mcard .cd {
+  font-size: 16.2px;
+}
+html.bigtext .thb {
+  font-size: 21.2px;
+}
+html.bigtext .pcats button {
+  font-size: 15px;
+}
+html.bigtext .phint {
+  font-size: 15.6px;
+}
+html.bigtext #chbox .chtt b {
+  font-size: 20px;
+}
+html.bigtext #chprog {
+  font-size: 15px;
+}
+html.bigtext .chc {
+  font-size: 16.2px;
+}
+html.bigtext .chlab {
+  font-size: 13.1px;
+}
+html.bigtext .cth b {
+  font-size: 20px;
+}
+html.bigtext .chcard p {
+  font-size: 16.9px;
+}
+html.bigtext .chf .chd {
+  font-size: 16.9px;
+}
+html.bigtext .chsm {
+  font-size: 15px;
+}
+html.bigtext #p2hm .hmname {
+  font-size: 22.5px;
+}
+html.bigtext .p2auto {
+  font-size: 16.2px;
+}
+html.bigtext .p2score {
+  font-size: 16.2px;
+}
+html.bigtext .p2topic span {
+  font-size: 15px;
+}
+html.bigtext .p2qn {
+  font-size: 16.2px;
+}
+html.bigtext .p2head {
+  font-size: 15.6px;
+}
+html.bigtext .p2marks {
+  font-size: 17.5px;
+}
+html.bigtext .p2card h2 {
+  font-size: 27.5px;
+}
+html.bigtext .p2badge {
+  font-size: 13.8px;
+}
+html.bigtext .p2qtext {
+  font-size: 18.8px;
+}
+html.bigtext .p2lang {
+  font-size: 13.8px;
+}
+html.bigtext .p2t {
+  font-size: 16.9px;
+}
+html.bigtext .p2ed textarea,
+html.bigtext .p2txt,
+html.bigtext .p2try textarea {
+  font-size: 16.9px;
+}
+html.bigtext .p2txt {
+  font-size: 18.8px;
+}
+html.bigtext .p2try {
+  font-size: 16.2px;
+}
+html.bigtext .p2out {
+  font-size: 16.2px;
+}
+html.bigtext .fsb {
+  font-size: 16.2px;
+}
+html.bigtext .fsb span {
+  font-size: 22.5px;
+}
+html.bigtext [style*="font-size"]:not(svg *) {
+  font-size: inherit !important;
+}
