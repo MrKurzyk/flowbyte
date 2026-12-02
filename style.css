@@ -3425,10 +3425,28 @@ html.bigtext #mbox.mini .mt {
   --mut: #b9b2a5;
   --line: #3b3f46;
 }
+/* OpenDyslexic (free, SIL Open Font Licence) comes from cdnjs. The browser only downloads it once
+   Dyslexia-friendly is switched on; until it arrives, or if it cannot, Verdana is used instead. */
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://cdnjs.cloudflare.com/ajax/libs/fontsource-opendyslexic/5.3.0/files/opendyslexic-latin-400-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("https://cdnjs.cloudflare.com/ajax/libs/fontsource-opendyslexic/5.3.0/files/opendyslexic-latin-700-normal.woff2")
+    format("woff2");
+}
 html.dys body {
-  font-family: Verdana, Tahoma, "Segoe UI", sans-serif;
-  letter-spacing: 0.03em;
-  word-spacing: 0.12em;
+  font-family: OpenDyslexic, Verdana, Tahoma, "Segoe UI", sans-serif;
+  letter-spacing: 0.02em;
+  word-spacing: 0.1em;
 }
 html.dys :is(p, li, .cd, .chcard p, .p2qtext, .p2res, #st, .infob, .dopt small) {
   line-height: 1.7;
@@ -3446,7 +3464,7 @@ html.dys
     .fsb,
     .infob h4
   ) {
-  font-family: Verdana, Tahoma, sans-serif;
+  font-family: OpenDyslexic, Verdana, Tahoma, sans-serif;
   font-style: normal;
 }
 html.dys :is(#code, #hlp, #gut2, #erlv, .p2src, .p2out, pre, code, textarea, svg text) {
