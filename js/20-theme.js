@@ -74,14 +74,14 @@ function setHighContrast(on) {
   document.documentElement.classList.toggle("hc", on);
   if (flow && !document.body.classList.contains("home") && typeof draw == "function") draw();
 }
-/** Marks the Aa buttons as "on" while any display option is switched on. */
+/** Marks the accessibility buttons as "on" while any display option is switched on. */
 function updateDisplayButtons() {
   const anyOn = ["bigtext", "dys", "hc"].some((name) =>
     document.documentElement.classList.contains(name),
   );
   document.querySelectorAll(".fsb").forEach((button) => button.classList.toggle("on", anyOn));
 }
-/** Opens the Display options menu under the Aa button that was pressed. */
+/** Opens the Display options menu under the accessibility button that was pressed. */
 function openDisplayMenu(button) {
   const menu = $("#dispm"),
     rect = button.getBoundingClientRect();
@@ -106,7 +106,7 @@ function closeDisplayMenu() {
     menu.opener.focus();
   }
 }
-/* The Aa buttons (home screen, top bar and Paper 2) open the Display options menu. */
+/* The accessibility buttons (home screen, top bar and Paper 2) open the Display options menu. */
 document.querySelectorAll(".fsb").forEach(
   (button) =>
     (button.onclick = (event) => {

@@ -59,7 +59,7 @@ The questions are original, written in the OCR style, and are not copied from pa
 
 - **Save link:** puts the whole flowchart into a link. Students can paste it into a document or hand it in, and opening the link loads the work again.
 - **Copy image:** copies a clean light-mode picture of the flowchart for worksheets and books.
-- **Display options (Aa button):** bigger text (38px shapes menu, flowchart and challenges), a dyslexia-friendly look (the OpenDyslexic font, more spacing, softer colours) and high contrast (strong outlines and colour-blind-safe Yes/No and pass/fail colours). Dark mode is the default, with a light mode switch.
+- **Display options (accessibility button):** bigger text (38px shapes menu, flowchart and challenges), a dyslexia-friendly look (the OpenDyslexic font, more spacing, softer colours) and high contrast (strong outlines and colour-blind-safe Yes/No and pass/fail colours). Dark mode is the default, with a light mode switch.
 - **Editing:** undo and redo, zoom, and Tidy up.
 - **Touch:** works on touch screens.
 - **Built-in guide:** the ⓘ button opens a short guide for teachers.

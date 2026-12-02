@@ -3295,7 +3295,7 @@ body.p2mode #home {
   stroke: var(--acc);
 }
 
-/* The "Aa" bigger text button. */
+/* The accessibility button, which opens the display options. */
 .fsb {
   font:
     700 13px/1 Georgia,
@@ -3304,8 +3304,9 @@ body.p2mode #home {
   padding: 6px 9px;
   min-width: 38px;
 }
-.fsb span {
-  font-size: 18px;
+.fsb svg {
+  display: block;
+  margin: -2px auto;
 }
 .fsb.on {
   background: var(--acc);
@@ -3318,7 +3319,7 @@ body.p2mode #home {
   right: 112px;
 }
 
-/* ---- Bigger text (Aa button): the shapes menu and the challenges grow to 38px, and the flowchart
+/* ---- Bigger text (display options): the shapes menu and the challenges grow to 38px, and the flowchart
    is zoomed so its text is 38px too. The top bar and the rest of the app keep their normal size. ---- */
 html.bigtext .tools button,
 html.bigtext .tools b {
@@ -3360,7 +3361,7 @@ html.bigtext #mbox.mini .mt {
   display: none;
 }
 
-/* ---- Display options menu (opened by the Aa buttons) ---- */
+/* ---- Display options menu (opened by the accessibility buttons) ---- */
 #dispm {
   position: fixed;
   z-index: 80;
