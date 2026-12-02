@@ -3281,3 +3281,16 @@ body.p2mode #home {
     gap: 4px;
   }
 }
+
+/* The small arrowheads along an arrow that show which way it goes. */
+.dir {
+  fill: none;
+  stroke: var(--mut);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.eg:hover .dir {
+  stroke: var(--acc);
+}

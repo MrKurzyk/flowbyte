@@ -895,6 +895,29 @@ $("#addv").onclick = $("#advv").onclick = () => {
   renderVariables();
   showInspector();
 };
+/**
+ * Small arrowheads along an arrow's longer straight sections, so its direction is clear
+ * without following it all the way to the end.
+ */
+function directionMarks(path) {
+  if (path[0] != "M" || /[^-\d.,ML\s]/.test(path)) return "";
+  const points = path
+    .slice(1)
+    .split("L")
+    .map((point) => point.split(",").map(Number));
+  let marks = "";
+  for (let index = 1; index < points.length; index++) {
+    const [fromX, fromY] = points[index - 1],
+      [toX, toY] = points[index],
+      length = Math.hypot(toX - fromX, toY - fromY),
+      isLast = index == points.length - 1;
+    /* The last section already has the arrowhead at its end, so it needs to be longer. */
+    if (length < (isLast ? 110 : 70)) continue;
+    const angle = (Math.atan2(toY - fromY, toX - fromX) * 180) / Math.PI;
+    marks += `<path class="dir" d="M-5,-5.5L2,0L-5,5.5" transform="translate(${(fromX + toX) / 2},${(fromY + toY) / 2}) rotate(${angle})"/>`;
+  }
+  return marks;
+}
 /** The SVG for one block: its shape, text, connection dots and Yes/No tags. */
 function blockSvg(block) {
   const classes =
@@ -987,7 +1010,7 @@ function draw() {
     .forEach((index) => {
       const path = paths[index];
       if (path)
-        svg += `<g class="eg"><path class="edh" d="${path}"/><path class="ed" d="${path}" marker-end="url(#ar)"/><path class="hit" data-e="${index}" d="${path}"><title>Click to remove this arrow</title></path></g>`;
+        svg += `<g class="eg"><path class="edh" d="${path}"/><path class="ed" d="${path}" marker-end="url(#ar)"/>${directionMarks(path)}<path class="hit" data-e="${index}" d="${path}"><title>Click to remove this arrow</title></path></g>`;
     });
   flow.n.forEach((block) => (svg += blockSvg(block)));
   if (selectBox)
