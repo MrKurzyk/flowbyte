@@ -43,12 +43,6 @@ let normalView = null;
  */
 function setBigText(on) {
   document.documentElement.classList.toggle("bigtext", on);
-  document.querySelectorAll(".fsb").forEach((button) => {
-    button.setAttribute("aria-pressed", on);
-    button.classList.toggle("on", on);
-    button.title = on ? "Normal text size" : "Bigger text";
-    button.setAttribute("aria-label", button.title);
-  });
   const main = $("main");
   if (on) {
     normalView = { zoom, width: main.style.getPropertyValue("--aw") };
@@ -70,14 +64,75 @@ function setBigText(on) {
   if (typeof fitAside == "function") fitAside();
   if (flow && !document.body.classList.contains("home") && typeof draw == "function") draw();
 }
-/* The Aa buttons (home screen, top bar and Paper 2) switch bigger text on and off. */
-document
-  .querySelectorAll(".fsb")
-  .forEach(
-    (button) =>
-      (button.onclick = () => setBigText(!document.documentElement.classList.contains("bigtext"))),
+/** Turns the dyslexia-friendly look on or off: a clearer font, more spacing and softer colours. */
+function setDyslexiaFriendly(on) {
+  document.documentElement.classList.toggle("dys", on);
+  if (flow && !document.body.classList.contains("home") && typeof draw == "function") draw();
+}
+/** Turns high contrast on or off: stronger colours and outlines, and colour-blind-safe Yes/No colours. */
+function setHighContrast(on) {
+  document.documentElement.classList.toggle("hc", on);
+  if (flow && !document.body.classList.contains("home") && typeof draw == "function") draw();
+}
+/** Marks the Aa buttons as "on" while any display option is switched on. */
+function updateDisplayButtons() {
+  const anyOn = ["bigtext", "dys", "hc"].some((name) =>
+    document.documentElement.classList.contains(name),
   );
-
+  document.querySelectorAll(".fsb").forEach((button) => button.classList.toggle("on", anyOn));
+}
+/** Opens the Display options menu under the Aa button that was pressed. */
+function openDisplayMenu(button) {
+  const menu = $("#dispm"),
+    rect = button.getBoundingClientRect();
+  $("#optBig").checked = document.documentElement.classList.contains("bigtext");
+  $("#optDys").checked = document.documentElement.classList.contains("dys");
+  $("#optHc").checked = document.documentElement.classList.contains("hc");
+  menu.hidden = false;
+  menu.style.top = rect.bottom + 6 + "px";
+  menu.style.left =
+    Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + "px";
+  button.setAttribute("aria-expanded", "true");
+  menu.opener = button;
+  $("#optBig").focus();
+}
+/** Closes the Display options menu. */
+function closeDisplayMenu() {
+  const menu = $("#dispm");
+  if (menu.hidden) return;
+  menu.hidden = true;
+  if (menu.opener) {
+    menu.opener.setAttribute("aria-expanded", "false");
+    menu.opener.focus();
+  }
+}
+/* The Aa buttons (home screen, top bar and Paper 2) open the Display options menu. */
+document.querySelectorAll(".fsb").forEach(
+  (button) =>
+    (button.onclick = (event) => {
+      event.stopPropagation();
+      $("#dispm").hidden ? openDisplayMenu(button) : closeDisplayMenu();
+    }),
+);
+$("#optBig").onchange = () => {
+  setBigText($("#optBig").checked);
+  updateDisplayButtons();
+};
+$("#optDys").onchange = () => {
+  setDyslexiaFriendly($("#optDys").checked);
+  updateDisplayButtons();
+};
+$("#optHc").onchange = () => {
+  setHighContrast($("#optHc").checked);
+  updateDisplayButtons();
+};
+/* Clicking elsewhere or pressing Esc closes the menu. */
+addEventListener("pointerdown", (event) => {
+  if (!event.target.closest("#dispm, .fsb")) closeDisplayMenu();
+});
+addEventListener("keydown", (event) => {
+  if (event.key == "Escape") closeDisplayMenu();
+});
 /** Hides the mimic picture (true) or shows it again (false). Used in bigger text mode to make room for the challenges. */
 function setMimicMinimised(minimised) {
   $("#mbox").classList.toggle("mini", minimised);

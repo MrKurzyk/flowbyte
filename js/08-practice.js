@@ -486,11 +486,104 @@ PRACTICE_QUESTIONS.push(
   ...FLOWCHART_QUESTIONS.map((question) => ({ ...question, k: "flow", v: "chart" })),
 );
 
+/**
+ * "Draw the flowchart" questions: the student builds the whole flowchart from a written task.
+ * c is a model program (shown by Show answer); each test gives inputs and words the output must contain.
+ */
+const DRAW_QUESTIONS = [
+  {
+    t: "Speed check",
+    q: 'Draw a flowchart that inputs a car\'s speed. If the speed is more than 30 it outputs "Too fast", otherwise it outputs "OK".',
+    c: 'speed = int(input("Speed: "))\nif speed > 30:\n    print("Too fast")\nelse:\n    print("OK")\n',
+    tests: [
+      { in: ["40"], has: ["Too fast"], not: ["ok"] },
+      { in: ["25"], has: ["OK"], not: ["too fast"] },
+      { in: ["30"], has: ["OK"], not: ["too fast"] },
+    ],
+    h: "You need an input block, a decision with a Yes and a No side, and an output block on each side.",
+  },
+  {
+    t: "Even or odd",
+    q: 'Draw a flowchart that inputs a whole number and outputs "Even" if it is even or "Odd" if it is odd.',
+    c: 'number = int(input("Number: "))\nif number % 2 == 0:\n    print("Even")\nelse:\n    print("Odd")\n',
+    tests: [
+      { in: ["8"], has: ["Even"], not: ["odd"] },
+      { in: ["7"], has: ["Odd"], not: ["even"] },
+      { in: ["0"], has: ["Even"], not: ["odd"] },
+    ],
+    h: "A number is even when number MOD 2 (number % 2) is 0.",
+  },
+  {
+    t: "Countdown",
+    q: 'Draw a flowchart that outputs the numbers 5, 4, 3, 2, 1 (one per line) and then "Lift off".',
+    c: 'count = 5\nwhile count > 0:\n    print(count)\n    count = count - 1\nprint("Lift off")\n',
+    tests: [{ in: [], has: ["5", "4", "3", "2", "1", "Lift off"] }],
+    h: "Use a variable that starts at 5. Loop back while it is more than 0, taking 1 off each time.",
+  },
+  {
+    t: "Bigger number",
+    q: "Draw a flowchart that inputs two numbers and outputs the bigger one. If they are the same, output either.",
+    c: 'first = int(input("First: "))\nsecond = int(input("Second: "))\nif first > second:\n    print(first)\nelse:\n    print(second)\n',
+    tests: [
+      { in: ["3", "9"], has: ["9"], not: ["3"] },
+      { in: ["8", "2"], has: ["8"], not: ["2"] },
+      { in: ["5", "5"], has: ["5"] },
+    ],
+  },
+  {
+    t: "Age groups",
+    q: 'Draw a flowchart that inputs an age and outputs "Child" for under 13, "Teen" for 13 to 19, and "Adult" for 20 or over.',
+    c: 'age = int(input("Age: "))\nif age < 13:\n    print("Child")\nelif age <= 19:\n    print("Teen")\nelse:\n    print("Adult")\n',
+    tests: [
+      { in: ["10"], has: ["Child"], not: ["teen", "adult"] },
+      { in: ["13"], has: ["Teen"], not: ["child", "adult"] },
+      { in: ["19"], has: ["Teen"], not: ["child", "adult"] },
+      { in: ["20"], has: ["Adult"], not: ["child", "teen"] },
+    ],
+    h: "Use two decisions: the second one is only reached when the age is 13 or more.",
+  },
+  {
+    t: "Adding up to n",
+    q: "Draw a flowchart that inputs a whole number n and outputs the total of all the numbers from 1 to n (for 4: 1 + 2 + 3 + 4 = 10).",
+    c: 'n = int(input("n: "))\ntotal = 0\ncount = 1\nwhile count <= n:\n    total = total + count\n    count = count + 1\nprint(total)\n',
+    tests: [
+      { in: ["4"], has: ["10"] },
+      { in: ["10"], has: ["55"] },
+      { in: ["1"], has: ["1"] },
+    ],
+    h: "You need a total that starts at 0 and a counter that starts at 1. Loop while the counter is not more than n.",
+  },
+  {
+    t: "Password",
+    q: 'Draw a flowchart that keeps asking for the password until the user types "letmein", then outputs "Welcome".',
+    c: 'password = input("Password: ")\nwhile password != "letmein":\n    password = input("Password: ")\nprint("Welcome")\n',
+    tests: [
+      { in: ["letmein"], has: ["Welcome"] },
+      { in: ["abc", "LETMEIN", "letmein"], has: ["Welcome"] },
+    ],
+    h: "After the input, a decision checks the password. The wrong side loops back to the input.",
+  },
+  {
+    t: "Average of three",
+    q: "Draw a flowchart that inputs three numbers and outputs their average (mean).",
+    c: 'a = int(input("First: "))\nb = int(input("Second: "))\nc = int(input("Third: "))\nprint((a + b + c) / 3)\n',
+    tests: [
+      { in: ["3", "6", "9"], has: ["6"] },
+      { in: ["10", "20", "30"], has: ["20"] },
+      { in: ["1", "2", "3"], has: ["2"] },
+    ],
+  },
+];
+PRACTICE_QUESTIONS.push(
+  ...DRAW_QUESTIONS.map((question) => ({ ...question, k: "draw", v: "chart" })),
+);
+
 /** The practice categories, in the order shown, with their names. */
 const PRACTICE_CATEGORIES = [
   ["pred", "Predict the output"],
   ["trace", "Trace table"],
   ["flow", "Complete the flowchart"],
+  ["draw", "Draw the flowchart"],
   ["fill", "Fill the gap"],
   ["error", "Find the error"],
   ["write", "Write the code"],
@@ -574,7 +667,7 @@ function openPractice(number) {
     FILES = JSON.parse(JSON.stringify(question.files));
     renderFilesBox();
   }
-  practiceResult = ["write", "fill", "error", "flow"].includes(question.k)
+  practiceResult = ["write", "fill", "error", "flow", "draw"].includes(question.k)
     ? null
     : runPracticeProgram(question.c, question.in, question.v == "chart" ? "chart" : "code");
   const show =
@@ -610,7 +703,18 @@ function openPractice(number) {
     routeCache.k = "";
     draw();
   }
-  if (question.k == "write" || question.k == "flow") {
+  if (question.k == "draw") {
+    /* Start with an empty main program: just Start and End. */
+    flow.n = [
+      { id: "s", t: "gT", tx: "Start", x: 60, y: 40 },
+      { id: "e", t: "gT", e: 1, tx: "End", x: 60, y: 520 },
+    ];
+    flow.e = [];
+    flow.cs = {};
+    routeCache.k = "";
+    draw();
+  }
+  if (question.k == "write" || question.k == "flow" || question.k == "draw") {
     $("#code").value = "";
     editorSync();
   }
@@ -621,7 +725,10 @@ function openPractice(number) {
   document.body.classList.add("prac");
   $("#prb").classList.add("pri");
   document.body.classList.toggle("pflow", question.v == "chart" && question.k != "write");
-  document.body.classList.toggle("prev", ["write", "fill", "error", "flow"].includes(question.k));
+  document.body.classList.toggle(
+    "prev",
+    ["write", "fill", "error", "flow", "draw"].includes(question.k),
+  );
   $("#pbox").hidden = false;
   renderPractice();
   const inCategory = questionsIn(question.k);
@@ -648,9 +755,9 @@ function renderPractice() {
     result = practiceResult;
   const inCategory = questionsIn(question.k),
     number = inCategory.indexOf(practiceIndex) + 1;
-  let html = `<div class="pcats" role="tablist" aria-label="Question types">${PRACTICE_CATEGORIES.map(([kind, name]) => `<button role="tab" data-k="${kind}" aria-selected="${kind == question.k}"${kind == question.k ? ' class="on"' : ""}>${name} <span class="mut">${questionsIn(kind).length}</span></button>`).join("")}</div><select id="psel" aria-label="Choose a question">${inCategory.map((index, position) => `<option value="${index}"${index == practiceIndex ? " selected" : ""}>${position + 1}. ${escapeHtml(PRACTICE_QUESTIONS[index].t || "")}</option>`).join("")}</select><p class="pq"><b>Q${number}.</b> ${escapeHtml(question.q)}${question.k == "write" ? " <span class='mut'>The flowchart shows one way to do it. Write your Python in the Python box, run it to test it, then press Check.</span>" : question.k == "flow" ? " <span class='mut'>Click a dashed block to type in it. Use Run to try your flowchart, then press Check.</span>" : question.v == "code" && !["fill", "error"].includes(question.k) ? " <span class='mut'>(The program is in the Python box.)</span>" : ""}</p>${question.k == "flow" && question.h ? `<details class="phint"><summary>Hint</summary>${escapeHtml(question.h)}</details>` : ""}`;
-  if (question.k == "write" || question.k == "flow") {
-    /* The answer is typed into the Python box or the flowchart itself. */
+  let html = `<div class="pcats" role="tablist" aria-label="Question types">${PRACTICE_CATEGORIES.map(([kind, name]) => `<button role="tab" data-k="${kind}" aria-selected="${kind == question.k}"${kind == question.k ? ' class="on"' : ""}>${name} <span class="mut">${questionsIn(kind).length}</span></button>`).join("")}</div><select id="psel" aria-label="Choose a question">${inCategory.map((index, position) => `<option value="${index}"${index == practiceIndex ? " selected" : ""}>${position + 1}. ${escapeHtml(PRACTICE_QUESTIONS[index].t || "")}</option>`).join("")}</select><p class="pq"><b>Q${number}.</b> ${escapeHtml(question.q)}${question.k == "write" ? " <span class='mut'>The flowchart shows one way to do it. Write your Python in the Python box, run it to test it, then press Check.</span>" : question.k == "flow" ? " <span class='mut'>Click a dashed block to type in it. Use Run to try your flowchart, then press Check.</span>" : question.k == "draw" ? " <span class='mut'>Add blocks from the Shapes bar, type in them and join them between Start and End. You can write the blocks in Python or as INPUT / OUTPUT. Use Run to try it, then press Check.</span>" : question.v == "code" && !["fill", "error"].includes(question.k) ? " <span class='mut'>(The program is in the Python box.)</span>" : ""}</p>${(question.k == "flow" || question.k == "draw") && question.h ? `<details class="phint"><summary>Hint</summary>${escapeHtml(question.h)}</details>` : ""}`;
+  if (question.k == "write" || question.k == "flow" || question.k == "draw") {
+    /* The answer is typed into the Python box or built on the flowchart itself. */
   } else if (question.k == "fill") {
     const lines = question.c.replace(/\n$/, "").split("\n");
     html += `<pre class="pcode">${lines.map((line, index) => (index == question.gap - 1 ? `<span class="ln">${index + 1}</span>${escapeHtml(line.match(/^\s*/)[0])}<input id="pgap" spellcheck="false" autocomplete="off" aria-label="Missing line ${index + 1}" placeholder="type the missing line">` : `<span class="ln">${index + 1}</span>${highlightPython(line).replace(/\n+$/, "")}`)).join("\n")}</pre>`;
@@ -727,6 +834,7 @@ function runPracticeTests(question, src) {
 function checkPractice() {
   const question = PRACTICE_QUESTIONS[practiceIndex],
     result = practiceResult;
+  if (question.k == "draw") return checkDrawnFlowchart(question);
   if (question.k == "fill") {
     const typed = $("#pgap").value.trim();
     if (!typed) return showPracticeResult(false, "Type the missing line first.");
@@ -799,7 +907,9 @@ function checkPractice() {
     }
     return showPracticeResult(
       true,
-      "✅ Correct! Your flowchart passed all " + question.tests.length + " tests.",
+      question.tests.length == 1
+        ? "✅ Correct! Your flowchart passed the test."
+        : "✅ Correct! Your flowchart passed all " + question.tests.length + " tests.",
     );
   }
   if (question.k == "write") {
@@ -912,6 +1022,53 @@ function checkPractice() {
       " right yet (marked in red). Each column should list its values in order, top to bottom.",
   );
 }
+/** Marks a "Draw the flowchart" question by running the student's flowchart on each test. */
+function checkDrawnFlowchart(question) {
+  if (!flow.n.some((block) => /^g(P|IO|D|F)$/.test(block.t)))
+    return showPracticeResult(false, "Add some blocks between Start and End first.");
+  if (flow.n.some((block) => /^g(P|IO|D)$/.test(block.t) && !(block.tx || "").trim()))
+    return showPracticeResult(false, "One of your blocks is empty. Click it and type in it.");
+  for (const test of question.tests) {
+    let lines;
+    try {
+      lines = runPracticeProgram(null, test.in, "chart", allCharts()).lines;
+    } catch (error) {
+      const message = (error && error.message) || String(error);
+      return showPracticeResult(
+        false,
+        "❌ " +
+          (/more input/.test(message)
+            ? "Your flowchart asked for more input than this test gives" +
+              (test.in.length ? " (" + test.in.join(", ") + ")" : "") +
+              "."
+            : /too long/.test(message)
+              ? "Your flowchart ran for too long. Is there a loop that never ends?"
+              : "Your flowchart has a problem: " + message),
+      );
+    }
+    const output = lines.join("\n");
+    if (
+      !outputHas(output, test.has, false) ||
+      (test.not || []).some((word) => outputHas(output, [word], false))
+    )
+      return showPracticeResult(
+        false,
+        "❌ Not quite. " +
+          (test.in.length ? "When the user types " + test.in.join(", then ") + ", y" : "Y") +
+          "our flowchart outputs " +
+          (output.trim() ? "“" + output.trim().replace(/\n/g, " / ") + "”" : "nothing") +
+          ", but it should output " +
+          test.has.map((word) => "“" + word + "”").join(", ") +
+          ".",
+      );
+  }
+  return showPracticeResult(
+    true,
+    question.tests.length == 1
+      ? "✅ Correct! Your flowchart passed the test."
+      : "✅ Correct! Your flowchart passed all " + question.tests.length + " tests.",
+  );
+}
 /** Fills in the correct answer for the current practice question. */
 function showPracticeAnswer() {
   const question = PRACTICE_QUESTIONS[practiceIndex],
@@ -920,6 +1077,10 @@ function showPracticeAnswer() {
     $("#code").value = question.c;
     editorSync();
     return showPracticeResult(true, "Here’s one way to do it. Run it to see it work.");
+  }
+  if (question.k == "draw") {
+    codeToCanvas(question.c, parsePython(question.c));
+    return showPracticeResult(true, "Here’s one way to draw it. Run it to see it work.");
   }
   if (question.k == "flow") {
     flow.n.forEach((block) => block.blank && (block.tx = block.answer));

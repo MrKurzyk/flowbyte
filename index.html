@@ -17,16 +17,17 @@
     <meta name="description" content="FlowByte: build flowcharts to control animated mimics (KS3) and convert between Python and flowcharts (GCSE, OCR J277)." />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
-    <link rel="stylesheet" href="style.css?v=870610ca" />
+    <link rel="stylesheet" href="style.css?v=32f9732d" />
   </head>
   <body>
     <div id="home">
       <button
         class="fsb hfs"
         type="button"
-        aria-pressed="false"
-        title="Bigger text"
-        aria-label="Bigger text"
+        aria-haspopup="true"
+        aria-expanded="false"
+        title="Display options: bigger text, dyslexia-friendly, high contrast"
+        aria-label="Display options"
       >
         A<span>A</span></button
       ><button class="thb hth" type="button"></button
@@ -222,9 +223,10 @@
         ><button
           class="fsb"
           type="button"
-          aria-pressed="false"
-          title="Bigger text"
-          aria-label="Bigger text"
+          aria-haspopup="true"
+          aria-expanded="false"
+          title="Display options: bigger text, dyslexia-friendly, high contrast"
+          aria-label="Display options"
         >
           A<span>A</span></button
         ><button class="thb" type="button"></button>
@@ -274,9 +276,10 @@
       ><button
         class="fsb"
         type="button"
-        aria-pressed="false"
-        title="Bigger text"
-        aria-label="Bigger text"
+        aria-haspopup="true"
+        aria-expanded="false"
+        title="Display options: bigger text, dyslexia-friendly, high contrast"
+        aria-label="Display options"
       >
         A<span>A</span></button
       ><button class="thb" type="button"></button>
@@ -365,7 +368,10 @@
             <b>OCR ERL</b> shows the exam pseudocode; <b>Both</b> shows flowchart, Python and ERL
             together.
           </li>
-          <li><b>Practice</b> has 56 flowchart and code questions, all marked automatically.</li>
+          <li>
+            <b>Practice</b> has 64 flowchart and code questions, including drawing a whole flowchart
+            from a task, all marked automatically.
+          </li>
         </ul>
         <h4>GCSE Paper 2 practice</h4>
         <p>
@@ -383,8 +389,10 @@
           </li>
           <li><b>Copy image</b> puts a picture of the flowchart on the clipboard.</li>
           <li>
-            <b>Aa</b> (top right) makes the shapes menu, the flowchart and the challenges much
-            bigger. Press it again for normal size.
+            <b>Aa</b> (top right) opens the display options: <b>Bigger text</b> (shapes, flowchart
+            and challenges much bigger), <b>Dyslexia-friendly</b> (clearer font, more spacing,
+            softer colours) and <b>High contrast</b> (stronger colours and outlines,
+            colour-blind-safe Yes and No).
           </li>
         </ul>
       </div>
@@ -690,6 +698,25 @@
         </div>
       </aside>
     </main>
+    <div id="dispm" role="dialog" aria-label="Display options" hidden>
+      <b>Display</b>
+      <label class="dopt"
+        ><input type="checkbox" id="optBig" /><span
+          ><b>Bigger text</b><small>Shapes, flowchart and challenges at 38px</small></span
+        ></label
+      >
+      <label class="dopt"
+        ><input type="checkbox" id="optDys" /><span
+          ><b>Dyslexia-friendly</b><small>Clearer font, more spacing, softer colours</small></span
+        ></label
+      >
+      <label class="dopt"
+        ><input type="checkbox" id="optHc" /><span
+          ><b>High contrast</b
+          ><small>Stronger colours and outlines, colour-blind-safe Yes and No</small></span
+        ></label
+      >
+    </div>
     <script src="js/01-setup-and-mimics.js?v=9a5b05db"></script>
     <script src="js/02-ks3-editor.js?v=aab46217"></script>
     <script src="js/03-ks3-mimic-and-run.js?v=652c472d"></script>
@@ -697,22 +724,22 @@
     <script src="js/05-touch.js?v=e68d129f"></script>
     <script src="js/06-challenge-checks.js?v=dfdf2d6c"></script>
     <script src="js/07-ocr-erl.js?v=df8622bc"></script>
-    <script src="js/08-practice.js?v=920b7de6"></script>
+    <script src="js/08-practice.js?v=7a818865"></script>
     <script src="js/09-files-and-tasks.js?v=aaa7f2e1"></script>
     <script src="js/10-answers-and-bugs.js?v=04bf758c"></script>
     <script src="js/11-check.js?v=486acefc"></script>
     <script src="js/12-copy-image.js?v=d3856187"></script>
     <script src="js/13-python-parser.js?v=e6012dd2"></script>
-    <script src="js/14-python-values.js?v=79f4f225"></script>
-    <script src="js/15-python-interpreter.js?v=a3a0d1f4"></script>
-    <script src="js/16-gcse-conversion.js?v=3642bc7e"></script>
+    <script src="js/14-python-values.js?v=f00ddf21"></script>
+    <script src="js/15-python-interpreter.js?v=68f4826d"></script>
+    <script src="js/16-gcse-conversion.js?v=937307af"></script>
     <script src="js/17-gcse-run.js?v=66b8778a"></script>
     <script src="js/18-gcse-mode.js?v=62ec4b57"></script>
     <script src="js/19-shapes-and-lines.js?v=8911d7d5"></script>
-    <script src="js/20-theme.js?v=17707e4a"></script>
+    <script src="js/20-theme.js?v=d39c4520"></script>
     <script src="js/21-challenges-panel.js?v=08f02139"></script>
     <script src="js/22-zoom-and-undo.js?v=1654ebf7"></script>
     <script src="js/23-home-and-start.js?v=687a65f1"></script>
-    <script src="js/24-paper2.js?v=a63a6ae4"></script>
+    <script src="js/24-paper2.js?v=d6aea607"></script>
   </body>
 </html>

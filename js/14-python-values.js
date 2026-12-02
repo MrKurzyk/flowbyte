@@ -327,6 +327,13 @@ const fileLines = (file) => {
 /** Python's built-in functions, with Python's results and errors. */
 const BUILTINS = {
   open: (name, mode) => fileOpen(name, mode),
+  /** Used by INPUT in a flowchart: a typed whole number or decimal becomes a number, anything else stays text. */
+  _input_value(text) {
+    const tidy = String(text).trim();
+    if (/^[-+]?\d+$/.test(tidy)) return parseInt(tidy, 10);
+    if (/^[-+]?\d*\.\d+$/.test(tidy)) return makeNumber(parseFloat(tidy), true);
+    return text;
+  },
   int(value) {
     if (value === undefined) return 0;
     if (typeof value == "string") {

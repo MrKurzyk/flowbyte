@@ -523,7 +523,7 @@ function chartToLines(chart, isFunction, indent) {
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((line) => (block.t == "gIO" ? normaliseIO(line) : line));
+      .map((line) => (block.t == "gIO" ? normaliseIO(line) : normaliseErlWords(line)));
   const out = [],
     done = new Set();
   /** Writes the Python for blocks one after another until it reaches a block in "stop". */

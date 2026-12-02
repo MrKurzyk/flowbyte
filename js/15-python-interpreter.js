@@ -464,17 +464,39 @@ function cachedParse(cacheKey, parse) {
   return cached.v;
 }
 /** Lets a block say OUTPUT x or INPUT x (pseudocode style) as well as print(x) and x = input(). */
-const normaliseIO = (line) => {
+const normaliseIO = (line, forRunning) => {
   let match;
-  line = line.trim();
-  if ((match = /^INPUT\s+(\w+)$/i.exec(line))) return `${match[1]} = input()`;
+  line = normaliseErlWords(line.trim());
+  /* When a flowchart runs, INPUT gives a number if a number is typed, as in exam flowcharts. */
+  if ((match = /^INPUT\s+(\w+)$/i.exec(line)))
+    return forRunning ? `${match[1]} = _input_value(input())` : `${match[1]} = input()`;
   if (!/^print\s*\(/.test(line) && (match = /^(?:OUTPUT|PRINT)\s+(.+)$/i.exec(line)))
     return `print(${match[1]})`;
   return line;
 };
-/** Tidies a decision's condition: removes a trailing "?" and turns a single = into ==. */
+/**
+ * Turns OCR Exam Reference Language words in a block into Python, outside any quoted text:
+ * MOD → %, DIV → //, AND / OR / NOT → and / or / not, <> → !=.
+ */
+function normaliseErlWords(text) {
+  return String(text || "")
+    .split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/)
+    .map((part, index) =>
+      index % 2
+        ? part
+        : part
+            .replace(/\bMOD\b/g, "%")
+            .replace(/\bDIV\b/g, "//")
+            .replace(/\bAND\b/g, "and")
+            .replace(/\bOR\b/g, "or")
+            .replace(/\bNOT\b/g, "not")
+            .replace(/<>/g, "!="),
+    )
+    .join("");
+}
+/** Tidies a decision's condition: exam words become Python, a trailing "?" goes and a single = becomes ==. */
 const normaliseCondition = (text) => {
-  text = (text || "")
+  text = normaliseErlWords(text || "")
     .trim()
     .replace(/\?\s*$/, "")
     .trim();
@@ -525,7 +547,7 @@ const BLOCK_KIND_NAMES = {
 function blockStatements(block) {
   const code = (block.tx || "")
     .split("\n")
-    .map((line) => (block.t == "gIO" ? normaliseIO(line) : line.trim()))
+    .map((line) => (block.t == "gIO" ? normaliseIO(line, true) : normaliseErlWords(line.trim())))
     .filter(Boolean)
     .join("\n");
   return cachedParse("b:" + code, () => {

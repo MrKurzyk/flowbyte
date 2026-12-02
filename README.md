@@ -27,10 +27,11 @@ Students control animated real-life systems with flowcharts, in the style of Flo
 - **OCR Exam Reference Language:** view the program as OCR ERL, or show Python and ERL side by side.
 - **Running programs:** step through programs with a live trace table and console.
 - **Supported Python:** `input`/`print`, selection, loops, functions, lists, string methods, `random`/`math`/`time`, and text files (`open`, read/write/append) in a pretend file area.
-- **Practice questions in six categories:**
+- **Practice questions in seven categories:**
   - Predict the output.
   - Trace table.
   - Complete the flowchart.
+  - Draw the flowchart (build it from a written task).
   - Fill the gap.
   - Find the error.
   - Write the code.
@@ -39,7 +40,7 @@ Students control animated real-life systems with flowcharts, in the style of Flo
 
 ### GCSE Paper 2 practice
 
-Exam-style questions without flowcharts, written in the style of OCR J277 Paper 2. There are 50 questions (143 marks) in four topics:
+Exam-style questions without flowcharts, written in the style of OCR J277 Paper 2. There are 64 questions (188 marks) in four topics:
 
 - **Algorithms:** searching and sorting (linear, binary, bubble, insertion, merge), trace tables, abstraction and decomposition.
 - **Programming:** writing Python, strings, arrays, functions, files, random numbers, data types, casting and SQL.
@@ -58,7 +59,7 @@ The questions are original, written in the OCR style, and are not copied from pa
 
 - **Save link:** puts the whole flowchart into a link. Students can paste it into a document or hand it in, and opening the link loads the work again.
 - **Copy image:** copies a clean light-mode picture of the flowchart for worksheets and books.
-- **Display:** dark mode by default, with a light mode switch, and an **Aa** button that makes the shapes menu, flowchart and challenges text much bigger (38px).
+- **Display options (Aa button):** bigger text (38px shapes menu, flowchart and challenges), a dyslexia-friendly look (clearer font, more spacing, softer colours) and high contrast (strong outlines and colour-blind-safe Yes/No and pass/fail colours). Dark mode is the default, with a light mode switch.
 - **Editing:** undo and redo, zoom, and Tidy up.
 - **Touch:** works on touch screens.
 - **Built-in guide:** the ⓘ button opens a short guide for teachers.

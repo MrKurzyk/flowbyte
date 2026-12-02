@@ -3359,3 +3359,199 @@ html.bigtext #mbox.mini #mimic,
 html.bigtext #mbox.mini .mt {
   display: none;
 }
+
+/* ---- Display options menu (opened by the Aa buttons) ---- */
+#dispm {
+  position: fixed;
+  z-index: 80;
+  width: 300px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+  display: grid;
+  gap: 4px;
+}
+#dispm[hidden] {
+  display: none;
+}
+#dispm > b {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mut);
+  padding: 2px 6px 4px;
+}
+.dopt {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dopt:hover {
+  background: var(--bg);
+}
+.dopt input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--acc);
+}
+.dopt span {
+  display: grid;
+}
+.dopt small {
+  color: var(--mut);
+  font-size: 12.5px;
+}
+
+/* ---- Dyslexia-friendly: a clear rounded font, more space between letters, words and lines,
+   no serif headings, and softer, lower-glare colours. Code keeps its monospace font. ---- */
+:root.dys:not([data-theme="dark"]) {
+  --bg: #f6efdd;
+  --panel: #fdf8ec;
+  --ink: #1f2328;
+  --mut: #4f5560;
+  --line: #d9cfb8;
+}
+:root.dys[data-theme="dark"] {
+  --bg: #1d1f23;
+  --panel: #26292e;
+  --ink: #e9e3d6;
+  --mut: #b9b2a5;
+  --line: #3b3f46;
+}
+html.dys body {
+  font-family: Verdana, Tahoma, "Segoe UI", sans-serif;
+  letter-spacing: 0.03em;
+  word-spacing: 0.12em;
+}
+html.dys :is(p, li, .cd, .chcard p, .p2qtext, .p2res, #st, .infob, .dopt small) {
+  line-height: 1.7;
+}
+html.dys
+  :is(
+    .hhead h2,
+    .card b,
+    #hm .hmname,
+    #p2hm .hmname,
+    .p2card h2,
+    .p2marks,
+    .mph h3,
+    .hinf,
+    .fsb,
+    .infob h4
+  ) {
+  font-family: Verdana, Tahoma, sans-serif;
+  font-style: normal;
+}
+html.dys :is(#code, #hlp, #gut2, #erlv, .p2src, .p2out, pre, code, textarea, svg text) {
+  letter-spacing: 0;
+  word-spacing: 0;
+}
+
+/* ---- High contrast: black and white with strong outlines, and colour-blind-safe status colours
+   (blue for Yes / passed, orange for No / not yet), which also differ in brightness. ---- */
+:root.hc:not([data-theme="dark"]) {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --ink: #000000;
+  --mut: #1a1a1a;
+  --line: #000000;
+  --acc: #0047b3;
+  --hl: #b35900;
+  --ok: #0057a8;
+}
+:root.hc[data-theme="dark"] {
+  --bg: #000000;
+  --panel: #000000;
+  --ink: #ffffff;
+  --mut: #f0f0f0;
+  --line: #ffffff;
+  --acc: #66b3ff;
+  --hl: #ffb000;
+  --ok: #66b3ff;
+}
+html.hc button,
+html.hc select,
+html.hc input,
+html.hc textarea,
+html.hc .box {
+  border-width: 2px;
+}
+html.hc .nd > :is(rect, polygon, path):first-of-type {
+  stroke-width: 3;
+}
+html.hc .ed,
+html.hc .dir {
+  stroke-width: 3;
+}
+html.hc svg .yn.yy rect {
+  fill: #0072b2;
+}
+html.hc svg .yn.nn rect {
+  fill: #d55e00;
+}
+html.hc .chc.dn,
+html.hc .chc.dn.sel {
+  background: #0072b2;
+  border-color: #0072b2;
+}
+html.hc .chbar i {
+  background: #0072b2;
+}
+html.hc .p2qn.full {
+  box-shadow: 0 0 0 3px #0072b2;
+}
+html.hc .p2qn.part {
+  box-shadow: 0 0 0 3px #e69f00;
+  outline: 2px dashed #e69f00;
+  outline-offset: 3px;
+}
+html.hc .p2qn.zero {
+  box-shadow: 0 0 0 3px #d55e00;
+  outline: 2px dotted #d55e00;
+  outline-offset: 3px;
+}
+html.hc .p2res.ok,
+html.hc .chcard .chr.ok {
+  border-left-color: #0072b2;
+  background: color-mix(in srgb, #0072b2 14%, var(--panel));
+}
+html.hc .p2res.no,
+html.hc .chcard .chr.no {
+  border-left-color: #d55e00;
+  background: color-mix(in srgb, #d55e00 14%, var(--panel));
+}
+html.hc .bad {
+  border-color: #d55e00 !important;
+  border-style: dashed !important;
+}
+html.hc .good {
+  border-color: #0072b2 !important;
+}
+html.hc .chcard.dn {
+  --cc: #0072b2;
+  border-color: #0072b2;
+}
+html.hc .chd.pri.on {
+  background: #0072b2;
+  border-color: #0072b2;
+}
+html.hc #cv,
+html.hc .p2main,
+html.hc #home {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--line) 35%, transparent) 1px,
+    transparent 1.3px
+  );
+}
+/* In dark high contrast the blue is light, so text on blue buttons is black. */
+:root.hc[data-theme="dark"] :is(button.pri, button.on, .p2qn.on, .chc.sel, .fsb.on) {
+  color: #000;
+}
