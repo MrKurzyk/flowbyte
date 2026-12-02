@@ -412,3 +412,18 @@ $("#stop").onclick = () => {
   stopRun("Stopped.");
   resetMimic();
 };
+
+/** Hides the side panel to the right (true) or brings it back (false). The flowchart gets the space. */
+function setSidePanelHidden(hidden) {
+  document.body.classList.toggle("asideoff", hidden);
+  const button = $("#asidet");
+  button.textContent = hidden ? "‹" : "›";
+  button.title = hidden ? "Show the side panel" : "Hide the side panel";
+  button.setAttribute("aria-label", button.title);
+  button.setAttribute("aria-expanded", !hidden);
+  if (!hidden) fitAside();
+  routeCache.k = "";
+  draw();
+}
+/* The › / ‹ tab on the divider. */
+$("#asidet").onclick = () => setSidePanelHidden(!document.body.classList.contains("asideoff"));
