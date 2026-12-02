@@ -783,7 +783,11 @@ function fitAsideNow() {
   const stacked = roomForMimic();
   setMimicHeight(stacked);
   /* Layout 2: when the panel is wide, put the challenges beside the mimic so the mimic can grow. */
-  if (others.length && aside.clientWidth >= 640) {
+  if (
+    others.length &&
+    aside.clientWidth >= 640 &&
+    !document.documentElement.classList.contains("bigtext")
+  ) {
     mimicSvg.style.maxHeight = mimicSvg.style.width = "";
     aside.classList.add("wide");
     const besideRoom = roomForMimic();

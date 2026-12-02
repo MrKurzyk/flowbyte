@@ -5,7 +5,7 @@
 function setZoom(newZoom, centreX, centreY) {
   const canvas = $("#cv"),
     oldZoom = zoom;
-  newZoom = Math.max(0.3, Math.min(2.5, Math.round(newZoom * 100) / 100));
+  newZoom = Math.max(0.3, Math.min(3.5, Math.round(newZoom * 100) / 100));
   if (newZoom == oldZoom) return;
   const rect = canvas.getBoundingClientRect(),
     pointX = centreX ?? rect.width / 2,

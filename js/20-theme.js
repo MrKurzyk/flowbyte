@@ -33,7 +33,14 @@ try {
 } catch {}
 
 /* ---- bigger text (for accessibility) ---- */
-/** Turns bigger text on or off, then lets the layout catch up. */
+/** The text size bigger text mode aims for, in pixels. */
+const BIG_TEXT_PX = 38;
+/** The zoom and side panel width from before bigger text was switched on, to put back afterwards. */
+let normalView = null;
+/**
+ * Turns bigger text on or off. The shapes menu and challenges grow through CSS; the flowchart is
+ * zoomed so its block text shows at BIG_TEXT_PX, and in KS3 the side panel widens for the challenges.
+ */
 function setBigText(on) {
   document.documentElement.classList.toggle("bigtext", on);
   document.querySelectorAll(".fsb").forEach((button) => {
@@ -42,6 +49,23 @@ function setBigText(on) {
     button.title = on ? "Normal text size" : "Bigger text";
     button.setAttribute("aria-label", button.title);
   });
+  const main = $("main");
+  if (on) {
+    normalView = { zoom, width: main.style.getPropertyValue("--aw") };
+    const blockText = document.querySelector("#svg .nd text"),
+      textSize = blockText ? parseFloat(getComputedStyle(blockText).fontSize) : 13;
+    setZoom(BIG_TEXT_PX / textSize, 0, 0);
+    if (!isGcse)
+      main.style.setProperty(
+        "--aw",
+        Math.min(maxAsideWidth(), Math.max(560, $("aside").offsetWidth)) + "px",
+      );
+  } else if (normalView) {
+    setZoom(normalView.zoom, 0, 0);
+    if (!isGcse && normalView.width) main.style.setProperty("--aw", normalView.width);
+    else if (!isGcse) main.style.removeProperty("--aw");
+    normalView = null;
+  }
   if (typeof fitAside == "function") fitAside();
   if (flow && !document.body.classList.contains("home") && typeof draw == "function") draw();
 }
