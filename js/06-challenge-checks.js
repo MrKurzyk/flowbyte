@@ -69,7 +69,7 @@ function virtualRun(events, seconds, options) {
             const keep = options.nosim
               ? Object.fromEntries(options.nosim.map((name) => [name, liveInputs[name]]))
               : null;
-            mimic.sim(0.25, 0.25);
+            mimic.sim(0.25);
             if (keep) Object.assign(liveInputs, keep);
           } catch {}
         }

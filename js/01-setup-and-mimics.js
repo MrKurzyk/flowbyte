@@ -70,7 +70,7 @@ const BLOCK_HEIGHT = 40,
  * auto: inputs the simulation sets itself (sensors) and ana: inputs that are numbers, with min, max, start value and unit
  * icons, lside, iside: how the lamps and labels are drawn
  * n, e: the example flowchart, as "id kind settings @column,row" blocks and "from.port>to" arrows
- * sim(dt, rdt): moves the simulation on (dt = flowchart seconds, rdt = real seconds)
+ * sim(seconds): moves the simulation on by this many flowchart seconds (faster when the run speed is up)
  * paint(): extra drawing for moving parts
  * svg: the picture
  */
@@ -236,9 +236,9 @@ MIMICS.carpark = {
   ],
   e: ["s>r", "r>d", "d.y>t", "d.n>d", "t.y>g", "t.n>d", "g>w", "w>r"],
   /** Car park: a car waiting at a raised barrier drives through after a couple of seconds. */
-  sim(seconds, realSeconds) {
+  sim(seconds) {
     if (liveOutputs.BarrierUp && liveInputs.CarSensor) {
-      mimicTimers.c = (mimicTimers.c || 0) + realSeconds;
+      mimicTimers.c = (mimicTimers.c || 0) + seconds;
       if (mimicTimers.c > 2.6) {
         liveInputs.CarSensor = false;
         mimicTimers.c = 0;
@@ -267,10 +267,10 @@ MIMICS.doors = {
   ],
   e: ["s>c", "c>d1", "d1.y>o", "d1.n>d2", "d2.y>o", "d2.n>d1", "o>w", "w>c"],
   /** Automatic doors: a person waiting at an open door walks through after a couple of seconds. */
-  sim(seconds, realSeconds) {
+  sim(seconds) {
     for (const sensor of ["OutsideSensor", "InsideSensor"]) {
       if (liveOutputs.DoorMotor && liveInputs[sensor]) {
-        mimicTimers[sensor] = (mimicTimers[sensor] || 0) + realSeconds;
+        mimicTimers[sensor] = (mimicTimers[sensor] || 0) + seconds;
         if (mimicTimers[sensor] > 2.4) {
           liveInputs[sensor] = false;
           mimicTimers[sensor] = 0;
@@ -379,6 +379,12 @@ MIMICS.wash = {
     "c3.n>c3",
     "e>d1",
   ],
+  /** Washing machine: the door cannot be opened while it is locked. Returns a message if an input cannot change. */
+  blocked(name) {
+    if (name == "DoorClosed" && liveInputs.DoorClosed && liveOutputs.DoorLock)
+      return "The door is locked, so it can’t be opened until DoorLock is switched OFF.";
+    return "";
+  },
   /** Washing machine: the valve fills the drum, the pump drains it, and the heater warms the water if there is enough of it. */
   sim(seconds) {
     let level = +liveInputs.WaterLevel,
@@ -452,10 +458,10 @@ MIMICS.lift = {
     liveInputs.LiftAt2 = false;
   },
   /** Lift: moves the car up or down, snaps it to a floor when it stops, and updates the floor sensors. */
-  sim(seconds, realSeconds) {
+  sim(seconds) {
     const lift = MIMICS.lift,
       direction = (liveOutputs.MotorUp ? 1 : 0) - (liveOutputs.MotorDown ? 1 : 0);
-    let position = lift.pos + direction * 0.3 * realSeconds;
+    let position = lift.pos + direction * 0.3 * seconds;
     position = Math.max(0, Math.min(2, position));
     if (!direction) {
       const nearestFloor = Math.round(position);
@@ -490,7 +496,8 @@ MIMICS.rail = {
   mom: ["SendTrain"],
   latch: {},
   auto: ["TrainSensor"],
-  lside: { RedLeft: "l", RedRight: "r", Amber: "r" },
+  icons: { BarrierDown: "gear" },
+  lside: { RedLeft: "l", RedRight: "r", Amber: "r", BarrierDown: "r" },
   iside: { SendTrain: "r", TrainSensor: "r" },
   pos: -999,
   unsafe: false,
@@ -556,7 +563,7 @@ MIMICS.rail = {
         "translateX(" + (rail.pos <= -500 ? -300 : rail.pos).toFixed(1) + "px)";
     if (unsafeBanner) unsafeBanner.classList.toggle("on", !!rail.unsafe);
   },
-  svg: `<defs><linearGradient id="rsk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#e2f4ff"/></linearGradient></defs><rect width="260" height="210" fill="url(#rsk)"/><g fill="#fff" opacity=".9"><ellipse cx="200" cy="22" rx="18" ry="6"/><ellipse cx="214" cy="17" rx="11" ry="6"/></g><path d="M0 62L40 48L80 58L130 44L180 56L220 46L260 58V70H0z" fill="#8cc97a"/><rect y="62" width="260" height="148" fill="#7cc06a"/><rect x="6" y="64" width="34" height="24" fill="#b8553f"/><polygon points="3,66 23,54 43,66" fill="#5b3a30"/><rect x="11" y="70" width="10" height="8" fill="#bfe3ff"/><rect x="25" y="70" width="10" height="8" fill="#bfe3ff"/><circle class="inp" data-i="SendTrain" cx="23" cy="83" r="3"/><rect x="100" y="62" width="60" height="148" fill="#4a4f57"/><path d="M130 66V210" stroke="#f2f2f2" stroke-width="2" stroke-dasharray="8 8"/><rect y="96" width="260" height="32" fill="#b9a585"/><rect x="2" y="98" width="6" height="28" fill="#6b4f35"/><rect x="14" y="98" width="6" height="28" fill="#6b4f35"/><rect x="26" y="98" width="6" height="28" fill="#6b4f35"/><rect x="38" y="98" width="6" height="28" fill="#6b4f35"/><rect x="50" y="98" width="6" height="28" fill="#6b4f35"/><rect x="62" y="98" width="6" height="28" fill="#6b4f35"/><rect x="74" y="98" width="6" height="28" fill="#6b4f35"/><rect x="86" y="98" width="6" height="28" fill="#6b4f35"/><rect x="170" y="98" width="6" height="28" fill="#6b4f35"/><rect x="182" y="98" width="6" height="28" fill="#6b4f35"/><rect x="194" y="98" width="6" height="28" fill="#6b4f35"/><rect x="206" y="98" width="6" height="28" fill="#6b4f35"/><rect x="218" y="98" width="6" height="28" fill="#6b4f35"/><rect x="230" y="98" width="6" height="28" fill="#6b4f35"/><rect x="242" y="98" width="6" height="28" fill="#6b4f35"/><rect x="254" y="98" width="6" height="28" fill="#6b4f35"/><rect x="100" y="96" width="60" height="32" fill="#8a8f98"/><path d="M100 96h60M100 128h60" stroke="#6b7078"/><path d="M0 104H260M0 120H260" stroke="#7b818a" stroke-width="3"/><path d="M0 103H260M0 119H260" stroke="#c9ced6" stroke-width="1"/><rect x="14" y="129" width="12" height="7" rx="2" fill="#2b3340"/><circle class="inp" data-i="TrainSensor" cx="20" cy="132.5" r="2.5"/><g><rect x="113" y="172" width="34" height="30" rx="7" fill="#2a62d6"/><rect x="117" y="176" width="26" height="8" rx="3" fill="#bfe3ff"/><rect x="117" y="193" width="26" height="5" rx="2" fill="#bfe3ff" opacity=".7"/><rect x="110" y="178" width="3" height="7" rx="1" fill="#1b2230"/><rect x="147" y="178" width="3" height="7" rx="1" fill="#1b2230"/><rect x="110" y="192" width="3" height="7" rx="1" fill="#1b2230"/><rect x="147" y="192" width="3" height="7" rx="1" fill="#1b2230"/></g><g data-train="1" style="transform:translateX(150px)"><rect x="-152" y="80" width="74" height="34" rx="4" fill="#f2ead7" stroke="#b3a88f"/><rect x="-146" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-130" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-114" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-98" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-152" y="104" width="74" height="4" fill="#2a62d6"/><rect x="-80" y="96" width="6" height="6" fill="#555"/><path d="M-74 80h58q14 0 16 14v20h-74z" fill="#e5484d" stroke="#a83236"/><rect x="-22" y="85" width="14" height="12" rx="2" fill="#bfe3ff"/><rect x="-68" y="86" width="12" height="10" rx="2" fill="#bfe3ff"/><rect x="-74" y="104" width="74" height="4" fill="#ffcc1a"/><circle cx="-2" cy="108" r="2" fill="#fff3b0"/><circle cx="-140" cy="116" r="4" fill="#2b2b2b"/><circle cx="-92" cy="116" r="4" fill="#2b2b2b"/><circle cx="-62" cy="116" r="4" fill="#2b2b2b"/><circle cx="-14" cy="116" r="4" fill="#2b2b2b"/></g><rect x="162" y="140" width="9" height="36" rx="2" fill="#5b6470"/><g class="rbar" data-o="BarrierDown"><rect x="96" y="147" width="72" height="6" rx="3" fill="#fff" stroke="#9aa0a8" stroke-width=".8"/><rect x="102" y="147" width="8" height="6" fill="#e5484d"/><rect x="118" y="147" width="8" height="6" fill="#e5484d"/><rect x="134" y="147" width="8" height="6" fill="#e5484d"/><rect x="150" y="147" width="8" height="6" fill="#e5484d"/></g><circle cx="166.5" cy="150" r="3" fill="#2b3340"/><rect x="196" y="140" width="4" height="56" fill="#5b6470"/><rect x="180" y="132" width="36" height="34" rx="5" fill="#1b2230"/><path d="M186 166l12 8 12-8" stroke="#fff" stroke-width="3" fill="none"/><path d="M186 174l12 -8 12 8" stroke="#e5484d" stroke-width="2" fill="none" opacity=".0"/><g class="uns" data-unsafe="1"><rect x="62" y="6" width="136" height="24" rx="12" fill="#e5484d"/><text x="130" y="23" text-anchor="middle" style="font:800 13px 'Trebuchet MS',system-ui,sans-serif;fill:#fff;letter-spacing:1px">⚠ UNSAFE!</text></g><circle class="ls" data-o="RedLeft" cx="189" cy="142" r="5" fill="#ff3b30"/><circle class="ls" data-o="RedRight" cx="207" cy="142" r="5" fill="#ff3b30"/><circle class="ls" data-o="Amber" cx="198" cy="157" r="4.5" fill="#ffb020"/>`,
+  svg: `<defs><linearGradient id="rsk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#e2f4ff"/></linearGradient></defs><rect width="260" height="210" fill="url(#rsk)"/><g fill="#fff" opacity=".9"><ellipse cx="200" cy="22" rx="18" ry="6"/><ellipse cx="214" cy="17" rx="11" ry="6"/></g><path d="M0 62L40 48L80 58L130 44L180 56L220 46L260 58V70H0z" fill="#8cc97a"/><rect y="62" width="260" height="148" fill="#7cc06a"/><rect x="6" y="64" width="34" height="24" fill="#b8553f"/><polygon points="3,66 23,54 43,66" fill="#5b3a30"/><rect x="11" y="70" width="10" height="8" fill="#bfe3ff"/><rect x="25" y="70" width="10" height="8" fill="#bfe3ff"/><circle class="inp" data-i="SendTrain" cx="23" cy="83" r="3"/><rect x="100" y="62" width="60" height="148" fill="#4a4f57"/><path d="M130 66V210" stroke="#f2f2f2" stroke-width="2" stroke-dasharray="8 8"/><rect y="96" width="260" height="32" fill="#b9a585"/><rect x="2" y="98" width="6" height="28" fill="#6b4f35"/><rect x="14" y="98" width="6" height="28" fill="#6b4f35"/><rect x="26" y="98" width="6" height="28" fill="#6b4f35"/><rect x="38" y="98" width="6" height="28" fill="#6b4f35"/><rect x="50" y="98" width="6" height="28" fill="#6b4f35"/><rect x="62" y="98" width="6" height="28" fill="#6b4f35"/><rect x="74" y="98" width="6" height="28" fill="#6b4f35"/><rect x="86" y="98" width="6" height="28" fill="#6b4f35"/><rect x="170" y="98" width="6" height="28" fill="#6b4f35"/><rect x="182" y="98" width="6" height="28" fill="#6b4f35"/><rect x="194" y="98" width="6" height="28" fill="#6b4f35"/><rect x="206" y="98" width="6" height="28" fill="#6b4f35"/><rect x="218" y="98" width="6" height="28" fill="#6b4f35"/><rect x="230" y="98" width="6" height="28" fill="#6b4f35"/><rect x="242" y="98" width="6" height="28" fill="#6b4f35"/><rect x="254" y="98" width="6" height="28" fill="#6b4f35"/><rect x="100" y="96" width="60" height="32" fill="#8a8f98"/><path d="M100 96h60M100 128h60" stroke="#6b7078"/><path d="M0 104H260M0 120H260" stroke="#7b818a" stroke-width="3"/><path d="M0 103H260M0 119H260" stroke="#c9ced6" stroke-width="1"/><rect x="14" y="129" width="12" height="7" rx="2" fill="#2b3340"/><circle class="inp" data-i="TrainSensor" cx="20" cy="132.5" r="2.5"/><g><rect x="113" y="172" width="34" height="30" rx="7" fill="#2a62d6"/><rect x="117" y="176" width="26" height="8" rx="3" fill="#bfe3ff"/><rect x="117" y="193" width="26" height="5" rx="2" fill="#bfe3ff" opacity=".7"/><rect x="110" y="178" width="3" height="7" rx="1" fill="#1b2230"/><rect x="147" y="178" width="3" height="7" rx="1" fill="#1b2230"/><rect x="110" y="192" width="3" height="7" rx="1" fill="#1b2230"/><rect x="147" y="192" width="3" height="7" rx="1" fill="#1b2230"/></g><g data-train="1" style="transform:translateX(150px)"><rect x="-152" y="80" width="74" height="34" rx="4" fill="#f2ead7" stroke="#b3a88f"/><rect x="-146" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-130" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-114" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-98" y="86" width="12" height="10" rx="2" fill="#5f88b5"/><rect x="-152" y="104" width="74" height="4" fill="#2a62d6"/><rect x="-80" y="96" width="6" height="6" fill="#555"/><path d="M-74 80h58q14 0 16 14v20h-74z" fill="#e5484d" stroke="#a83236"/><rect x="-22" y="85" width="14" height="12" rx="2" fill="#bfe3ff"/><rect x="-68" y="86" width="12" height="10" rx="2" fill="#bfe3ff"/><rect x="-74" y="104" width="74" height="4" fill="#ffcc1a"/><circle cx="-2" cy="108" r="2" fill="#fff3b0"/><circle cx="-140" cy="116" r="4" fill="#2b2b2b"/><circle cx="-92" cy="116" r="4" fill="#2b2b2b"/><circle cx="-62" cy="116" r="4" fill="#2b2b2b"/><circle cx="-14" cy="116" r="4" fill="#2b2b2b"/></g><rect x="162" y="140" width="9" height="36" rx="2" fill="#5b6470"/><g class="rbar" data-o="BarrierDown"><rect x="96" y="147" width="72" height="6" rx="3" fill="#fff" stroke="#9aa0a8" stroke-width=".8"/><rect x="102" y="147" width="8" height="6" fill="#e5484d"/><rect x="118" y="147" width="8" height="6" fill="#e5484d"/><rect x="134" y="147" width="8" height="6" fill="#e5484d"/><rect x="150" y="147" width="8" height="6" fill="#e5484d"/></g><circle cx="166.5" cy="150" r="3" fill="#2b3340"/><rect x="196" y="140" width="4" height="56" fill="#5b6470"/><rect x="180" y="132" width="36" height="34" rx="5" fill="#1b2230"/><path d="M186 166l12 8 12-8" stroke="#fff" stroke-width="3" fill="none"/><path d="M186 174l12 -8 12 8" stroke="#e5484d" stroke-width="2" fill="none" opacity=".0"/><g class="uns" data-unsafe="1"><rect x="62" y="6" width="136" height="24" rx="12" fill="#e5484d"/><text x="130" y="23" text-anchor="middle" style="font:800 13px 'Trebuchet MS',system-ui,sans-serif;fill:#fff;letter-spacing:1px">⚠ UNSAFE!</text></g><circle class="ls" data-o="RedLeft" cx="189" cy="142" r="5" fill="#ff3b30"/><circle class="ls" data-o="RedRight" cx="207" cy="142" r="5" fill="#ff3b30"/><circle class="ls" data-o="Amber" cx="198" cy="157" r="4.5" fill="#ffb020"/><circle class="ls" data-o="BarrierDown" cx="176" cy="196" r="5.5" fill="#4aa3ff"/>`,
 };
 /* An empty mimic, used behind GCSE mode. */
 MIMICS.blank = {

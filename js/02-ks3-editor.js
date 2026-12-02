@@ -573,7 +573,7 @@ setInterval(() => {
   }
   const simulate = MIMICS[flow.m] && MIMICS[flow.m].sim;
   if (simulate) {
-    simulate(0.25 * runSpeed(), 0.25);
+    simulate(0.25 * runSpeed());
     paintMimic();
   }
 }, 250);

@@ -91,12 +91,20 @@ function setUpMimic() {
     (button) =>
       (button.onclick = () => {
         const name = button.dataset.in;
+        if (inputBlocked(name)) return;
         liveInputs[name] = !liveInputs[name];
         paintMimic();
       }),
   );
   paintMimic();
   renderChallenges();
+}
+/** True (and explains why) if the mimic won't let this input change right now, e.g. opening a locked washing machine door. */
+function inputBlocked(name) {
+  const mimic = MIMICS[flow.m],
+    reason = mimic && mimic.blocked ? mimic.blocked(name) : "";
+  if (reason) setStatus(reason);
+  return !!reason;
 }
 /** Kept empty on purpose: the app never makes sound, the foghorn is shown visually. */
 function soundHorn() {}
@@ -225,6 +233,7 @@ $("#mimic").addEventListener("pointerdown", (event) => {
     !flow.mm.inps.some((input) => input.k == sensor.dataset.i && (input.an || input.auto))
   ) {
     const name = sensor.dataset.i;
+    if (inputBlocked(name)) return;
     liveInputs[name] = !liveInputs[name];
     paintMimic();
   }
@@ -234,6 +243,8 @@ const safeNumber = (value, fallback) =>
   value !== "" && value != null && isFinite(+value) ? +value : fallback;
 /** Updates the mimic picture to match the current outputs and inputs (lamps on/off, sliders, readouts). */
 function paintMimic() {
+  /* Moving parts (barriers, doors) animate faster when the run speed is turned up, so they keep up with the flowchart. */
+  $("#mimic").style.setProperty("--anim", ks3Run ? 1 / runSpeed() : 1);
   soundHorn();
   const analogNames = new Set(flow.mm.inps.filter((input) => input.an).map((input) => input.k));
   document

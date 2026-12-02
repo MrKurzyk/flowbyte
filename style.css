@@ -156,7 +156,7 @@ aside > .box {
   }
 }
 .arm {
-  transition: transform 1.2s ease-in-out;
+  transition: transform calc(1.2s * var(--anim, 1)) ease-in-out;
 }
 .arm.on {
   transform: rotate(-80deg);
@@ -171,7 +171,7 @@ aside > .box {
 }
 .dl,
 .dr {
-  transition: transform 1s ease-in-out;
+  transition: transform calc(1s * var(--anim, 1)) ease-in-out;
 }
 .dl.on {
   transform: translateX(-40px);
@@ -1698,7 +1698,7 @@ body.gcse #tsk {
 .rbar {
   transform-origin: 166.5px 150px;
   transform: rotate(80deg);
-  transition: transform 1.2s;
+  transition: transform calc(1.2s * var(--anim, 1));
 }
 .rbar.on {
   transform: rotate(0deg);
@@ -1713,7 +1713,7 @@ body.gcse #tsk {
 }
 .ldl,
 .ldr {
-  transition: transform 0.8s;
+  transition: transform calc(0.8s * var(--anim, 1));
 }
 .ldl.on {
   transform: translateX(-22px);
