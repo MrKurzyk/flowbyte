@@ -11,6 +11,7 @@ $("#infod").addEventListener("click", (event) => {
 /** Goes back to the home screen. */
 function goHome() {
   hidePicker();
+  $("#gpick").hidden = true;
   stopRun();
   gcseStop();
   document.body.classList.add("home");
@@ -112,7 +113,27 @@ $("#mpb").onclick = () => {
   hidePicker();
   $("#goK3").focus();
 };
-$("#goGC").onclick = () => enterMode(true);
+/* The GCSE card asks which kind of GCSE work: flowcharts and Python, or Paper 2 practice. */
+$("#goGC").onclick = () => {
+  $("#hmain").hidden = true;
+  $("#gpick").hidden = false;
+  $("#goGCF").focus();
+};
+$("#gpb").onclick = () => {
+  $("#gpick").hidden = true;
+  $("#hmain").hidden = false;
+  $("#goGC").focus();
+};
+$("#goGCF").onclick = () => {
+  $("#gpick").hidden = true;
+  $("#hmain").hidden = false;
+  enterMode(true);
+};
+$("#goP2").onclick = () => {
+  $("#gpick").hidden = true;
+  $("#hmain").hidden = false;
+  openPaper2();
+};
 
 /* Fill the mimic dropdown in the top bar. */
 $("#mm").innerHTML = MIMIC_ORDER.filter((key) => MIMICS[key])

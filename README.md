@@ -37,6 +37,23 @@ Students control animated real-life systems with flowcharts, in the style of Flo
 
   The practice questions are original, written in the style of J277 exam questions.
 
+### GCSE Paper 2 practice
+
+Exam-style questions without flowcharts, written in the style of OCR J277 Paper 2. There are 50 questions (143 marks) in four topics:
+
+- **Algorithms:** searching and sorting (linear, binary, bubble, insertion, merge), trace tables, abstraction and decomposition.
+- **Programming:** writing Python, strings, arrays, functions, files, random numbers, data types, casting and SQL.
+- **Robust programs:** validation, authentication, test data, syntax and logic errors, and maintainability.
+- **Logic and languages:** truth tables, logic expressions, compilers and interpreters, high- and low-level languages, and IDEs.
+
+How the questions are marked:
+
+- **Marked automatically:** multiple choice, short answers, tables and truth tables, Python programs (run against test inputs) and SQL queries (run on the table).
+- **Self-marked:** written "describe" and "explain" answers. The student reveals the mark scheme and ticks the points they made.
+- **Auto-marked only:** this filter hides the self-marked questions.
+
+The questions are original, written in the OCR style, and are not copied from past papers.
+
 ### Everywhere
 
 - **Save link:** puts the whole flowchart into a link. Students can paste it into a document or hand it in, and opening the link loads the work again.
