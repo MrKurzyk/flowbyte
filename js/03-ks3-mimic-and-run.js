@@ -113,7 +113,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 /** Pops the mimic out into a floating window, or docks it back in the side panel. */
 /** The widest the side panel can be dragged: wider in GCSE mode so Python and ERL fit side by side. */
 const maxAsideWidth = () =>
-  isGcse ? Math.max(480, innerWidth - 380) : Math.min(760, innerWidth * 0.7);
+  isGcse ? Math.max(480, innerWidth - 380) : Math.max(480, innerWidth - 520);
 function toggleMimicPopOut() {
   const panel = $("#mbox");
   if (!mimicFloating) {
@@ -160,6 +160,7 @@ $("#gut").addEventListener("keydown", (event) => {
       clamp($("aside").offsetWidth + (event.key == "ArrowLeft" ? 20 : -20), 240, maxAsideWidth()) +
         "px",
     );
+    fitAside();
     event.preventDefault();
   }
 });
@@ -184,13 +185,23 @@ addEventListener("pointermove", (event) => {
     panel.style.setProperty("--fw", width + "px");
     panel.style.left = resizeLeft.l + resizeLeft.w - width + "px";
   }
-  if (gripDragging)
+  if (gripDragging) {
     $("main").style.setProperty(
       "--aw",
       clamp(innerWidth - 12 - event.clientX - 5, 240, maxAsideWidth()) + "px",
     );
+    /* Resize the mimic as the panel changes, once per frame. */
+    if (!fitFramePending) {
+      fitFramePending = true;
+      requestAnimationFrame(() => {
+        fitFramePending = false;
+        fitAside();
+      });
+    }
+  }
 });
-let resizeLeft = null;
+let resizeLeft = null,
+  fitFramePending = false;
 addEventListener("pointerup", () => {
   floatDrag = resizeRight = resizeLeft = null;
   gripDragging = false;

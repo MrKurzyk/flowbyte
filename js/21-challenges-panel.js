@@ -749,13 +749,47 @@ function fitAsideNow() {
   const aside = document.querySelector("aside"),
     mimicSvg = $("#mimic svg");
   if (!aside || !mimicSvg) return;
-  mimicSvg.style.maxHeight = "";
+  mimicSvg.style.maxHeight = mimicSvg.style.width = "";
+  aside.classList.remove("wide");
   if (mimicFloating || isGcse || innerWidth <= 860 || document.body.classList.contains("home"))
     return;
-  const overflow = aside.scrollHeight - aside.clientHeight;
-  if (overflow > 0)
-    mimicSvg.style.maxHeight =
-      Math.max(150, mimicSvg.getBoundingClientRect().height - overflow - 1) + "px";
+  const viewBox = mimicSvg.viewBox.baseVal,
+    ratio = viewBox && viewBox.width ? viewBox.height / viewBox.width : 210 / 260,
+    mimicBox = $("#mbox"),
+    others = [...aside.children].filter(
+      (box) => box != mimicBox && box.offsetParent !== null && box.offsetHeight,
+    );
+  /** The tallest the mimic picture can be in the current layout so nothing scrolls off. */
+  const roomForMimic = () => {
+    const pictureHeight = mimicSvg.getBoundingClientRect().height,
+      extra = aside.scrollHeight - aside.clientHeight;
+    return Math.min(
+      mimicSvg.parentElement.clientWidth * ratio,
+      pictureHeight - Math.max(0, extra) - 1,
+    );
+  };
+  /** Sets the mimic picture to this height, keeping its shape (narrower if needed). */
+  const setMimicHeight = (height) => {
+    height = Math.max(150, height);
+    mimicSvg.style.maxHeight = height + "px";
+    if (height / ratio < mimicSvg.parentElement.clientWidth - 1)
+      mimicSvg.style.width = height / ratio + "px";
+  };
+  /* Layout 1: everything in one column, shrinking the mimic if the challenges would scroll off. */
+  const stacked = roomForMimic();
+  setMimicHeight(stacked);
+  /* Layout 2: when the panel is wide, put the challenges beside the mimic so the mimic can grow. */
+  if (others.length && aside.clientWidth >= 640) {
+    mimicSvg.style.maxHeight = mimicSvg.style.width = "";
+    aside.classList.add("wide");
+    const besideRoom = roomForMimic();
+    if (besideRoom > stacked + 10) setMimicHeight(besideRoom);
+    else {
+      aside.classList.remove("wide");
+      mimicSvg.style.maxHeight = mimicSvg.style.width = "";
+      setMimicHeight(stacked);
+    }
+  }
 }
 addEventListener("resize", () => fitAside());
 /** Marks the page when the side panel has nothing in it, so the layout can use the space. */
