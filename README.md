@@ -2,7 +2,7 @@
 
 A free, browser-based flowchart editor for KS3 and GCSE Computer Science.
 
-**Use it here: https://sjk42.github.io/flowbyte/**
+**Use it here: https://mrkurzyk.github.io/flowbyte/**
 
 Students build flowcharts, run them, and watch what they do. It works on school computers and tablets, with nothing to install, no accounts and no data collection.
 
