@@ -10,7 +10,7 @@ Students build flowcharts, run them, and watch what they do. It works on school 
 
 ### KS3 Mimics
 
-Students control animated real-life systems with flowcharts.
+Students control animated real-life simulations with flowcharts.
 
 - **9 mimics:** lighthouse, pedestrian crossing, greenhouse, car park barrier, automatic doors, burglar alarm, washing machine, lift and level crossing.
 - **Challenges for every mimic:**
