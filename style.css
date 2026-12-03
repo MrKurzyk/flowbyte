@@ -490,6 +490,13 @@ main {
 .infob ul {
   padding-left: 20px;
 }
+.infob a {
+  color: var(--acc);
+  font-weight: 600;
+}
+:root[data-theme="dark"] .infob a {
+  color: #8fb4ff;
+}
 .infob table {
   border-collapse: collapse;
   width: 100%;
