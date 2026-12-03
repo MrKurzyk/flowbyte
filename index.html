@@ -23,6 +23,11 @@
     <link rel="stylesheet" href="style.css?v=43efd5e0" />
   </head>
   <body>
+    <script>
+      /* Start on the home screen straight away, so the editor never shows first. A save link
+         (a long #code) opens the editor instead; js/23 goes home if the link won't load. */
+      if (location.hash.length <= 21) document.body.classList.add("home");
+    </script>
     <div id="home">
       <button
         class="fsb hfs"
