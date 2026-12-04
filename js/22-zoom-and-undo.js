@@ -189,11 +189,7 @@ $("#undo").onclick = undo;
 $("#redo").onclick = redo;
 /* Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes. */
 addEventListener("keydown", (event) => {
-  if (
-    /INPUT|SELECT|TEXTAREA/.test(event.target.tagName) ||
-    document.body.classList.contains("home")
-  )
-    return;
+  if (/INPUT|SELECT|TEXTAREA/.test(event.target.tagName) || !editorShowing()) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key == "z") {
     event.preventDefault();

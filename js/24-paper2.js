@@ -1155,7 +1155,7 @@ function markCode(question, src) {
 function runSql(query, table) {
   const tokens = [],
     TOKEN_RE =
-      /\s*(?:(\d+(?:\.\d+)?)|'([^']*)'|"([^"]*)"|(<=|>=|<>|!=|=|<|>|\*|,|\(|\)|;)|([A-Za-z_]\w*))/y;
+      /\s*(?:(\d+(?:\.\d+)?)|'([^']*)'|"([^"]*)"|(<=|>=|<>|!=|=|<|>|\*|,|\(|\)|;)|([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?))/y;
   let position = 0;
   const text = query.trim();
   while (position < text.length) {
@@ -1181,6 +1181,19 @@ function runSql(query, table) {
       index++;
     },
     fieldIndex = (name) => {
+      /* A field can be written with its table name in front, as in Pupils.Surname. */
+      const dot = name.indexOf(".");
+      if (dot >= 0) {
+        if (name.slice(0, dot).toLowerCase() != table.name.toLowerCase())
+          throw Error(
+            "There is no table called “" +
+              name.slice(0, dot) +
+              "”. The table is " +
+              table.name +
+              ".",
+          );
+        name = name.slice(dot + 1);
+      }
       const found = table.cols.findIndex((col) => col.toLowerCase() == name.toLowerCase());
       if (found < 0) throw Error("There is no field called “" + name + "” in " + table.name + ".");
       return found;
@@ -1231,6 +1244,28 @@ function runSql(query, table) {
       return inner;
     }
     const left = readValue();
+    /* Field IN (value, value, …), or NOT IN. */
+    const notIn =
+      isWord("NOT") &&
+      tokens[index + 1] &&
+      tokens[index + 1].k == "word" &&
+      tokens[index + 1].up == "IN";
+    if (notIn) index++;
+    if (isWord("IN")) {
+      index++;
+      if (!peek() || peek().v != "(") throw Error("Put the values after IN in brackets.");
+      index++;
+      const choices = [];
+      for (;;) {
+        choices.push(readValue());
+        if (peek() && peek().v == ",") index++;
+        else break;
+      }
+      if (!peek() || peek().v != ")") throw Error("A bracket is not closed.");
+      index++;
+      const tidy = (value) => (typeof value == "string" ? value.toLowerCase() : value);
+      return (row) => notIn != choices.some((choice) => tidy(choice(row)) == tidy(left(row)));
+    }
     if (isWord("LIKE")) {
       index++;
       const right = readValue();

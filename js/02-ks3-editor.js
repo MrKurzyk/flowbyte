@@ -1735,12 +1735,18 @@ addEventListener("pointerup", (event) => {
   }
 });
 /** Keys: Escape clears the selection, Delete removes the selected blocks, Ctrl+A selects everything. */
+/** True when the flowchart editor is on screen with no dialog over it, so its keyboard shortcuts
+    (Delete, Ctrl+A, Ctrl+Z) can't change a flowchart from the home screen, Paper 2 or a dialog. */
+const editorShowing = () =>
+  !document.body.classList.contains("home") &&
+  !document.body.classList.contains("p2mode") &&
+  !document.querySelector("dialog[open]");
 addEventListener("keydown", (event) => {
   if (event.key == "Escape" && event.target.closest && event.target.closest("#bpop")) {
     $("#popx").click();
     return;
   }
-  if (/INPUT|SELECT|TEXTAREA/.test(event.target.tagName)) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(event.target.tagName) || !editorShowing()) return;
   if (event.key == "Escape") {
     pendingArrow = null;
     selectedIds = new Set();

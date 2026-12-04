@@ -243,6 +243,26 @@ function bindLocal(frame, names, value) {
     );
   names.forEach((name, index) => (frame.vars[name] = values[index]));
 }
+/** Calls a function value, such as the key given to sorted(): a built-in, an imported function or a subroutine. */
+function* callFunctionValue(fn, args) {
+  if (fn && fn.mfn) return callModuleFn(fn.mfn[0], fn.mfn[1], args);
+  const name = fn && fn.fnRef;
+  if (name && pyEnv.charts[name] && name != "Main") return yield* runChart(name, args, {});
+  if (name && BUILTINS[name]) return BUILTINS[name](...args);
+  throw new PyError("TypeError", `'${typeName(fn)}' object is not callable`);
+}
+/** Sorts a list the way sorted() and list.sort() do, with optional key= and reverse=. Equal items keep their order. */
+function* sortItems(items, kwargs) {
+  const keys = [];
+  if (kwargs.key !== undefined && kwargs.key !== null)
+    for (const item of items) keys.push(yield* callFunctionValue(kwargs.key, [item]));
+  else keys.push(...items);
+  const direction = kwargs.reverse && truthy(kwargs.reverse) ? -1 : 1;
+  return items
+    .map((item, index) => index)
+    .sort((first, second) => direction * sortKey(keys[first], keys[second]))
+    .map((index) => items[index]);
+}
 /** Calls a function: an imported function, a method, a subroutine (another chart), input, print or a built-in. */
 function* evalCall(expr, frame) {
   const args = [];
@@ -271,6 +291,12 @@ function* evalCall(expr, frame) {
       }
     }
     const target = yield* evalExpression(expr.f.o, frame);
+    if (expr.f.a == "sort" && Array.isArray(target) && !target.tup && !args.length) {
+      const sorted = yield* sortItems(target.slice(), kwargs);
+      target.splice(0, target.length, ...sorted);
+      if (expr.f.o.k == "name") pyEnv.set(frame, expr.f.o.id, target);
+      return null;
+    }
     const result = callMethod(target, expr.f.a, args, kwargs);
     if (
       (Array.isArray(target) || target instanceof PyDict) &&
@@ -309,11 +335,7 @@ function* evalCall(expr, frame) {
     pyEnv.out(args.map(pyStr).join(separator) + end);
     return null;
   }
-  if (fnName == "sorted") {
-    const sortedList = toSeq(args[0]).slice().sort(sortKey);
-    if (kwargs.reverse && truthy(kwargs.reverse)) sortedList.reverse();
-    return sortedList;
-  }
+  if (fnName == "sorted") return yield* sortItems(toSeq(args[0]).slice(), kwargs);
   if (fnName == "enumerate" && kwargs.start !== undefined) args[1] = kwargs.start;
   if (fnName == "round" && kwargs.ndigits !== undefined) args[1] = kwargs.ndigits;
   if (fnName == "open" && kwargs.mode !== undefined) args[1] = kwargs.mode;

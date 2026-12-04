@@ -173,6 +173,102 @@ function codeToCharts(parsed, src) {
     })(part);
     return found;
   };
+  /** Built-in functions and methods that only work out a value, so calling them again changes nothing. */
+  const PURE_FUNCTIONS = new Set([
+      "len",
+      "range",
+      "list",
+      "str",
+      "int",
+      "float",
+      "abs",
+      "min",
+      "max",
+      "round",
+      "sorted",
+      "reversed",
+      "enumerate",
+      "tuple",
+      "sum",
+      "chr",
+      "ord",
+      "bool",
+    ]),
+    PURE_METHODS = new Set([
+      "split",
+      "upper",
+      "lower",
+      "strip",
+      "lstrip",
+      "rstrip",
+      "replace",
+      "keys",
+      "values",
+      "items",
+      "title",
+      "capitalize",
+      "copy",
+      "count",
+      "find",
+      "index",
+      "join",
+      "startswith",
+      "endswith",
+      "isdigit",
+      "isalpha",
+    ]);
+  /** True if working out an expression could do something (ask for input, read a file, call the program's own function, pick a random number). */
+  const hasSideEffects = (expr) => {
+    let found = false;
+    (function walk(item) {
+      if (!item || found || typeof item != "object") return;
+      if (Array.isArray(item)) return item.forEach(walk);
+      if (item.k == "call") {
+        const pure =
+          item.f.k == "name"
+            ? PURE_FUNCTIONS.has(item.f.id) && !defs.has(item.f.id)
+            : item.f.k == "attr" && PURE_METHODS.has(item.f.a);
+        if (!pure) {
+          found = true;
+          return;
+        }
+      }
+      for (const key in item) if (key != "s" && key != "e" && key != "ln") walk(item[key]);
+    })(expr);
+    return found;
+  };
+  /** The variable names an expression reads. */
+  const namesIn = (expr) => {
+    const names = new Set();
+    (function walk(item) {
+      if (!item || typeof item != "object") return;
+      if (Array.isArray(item)) return item.forEach(walk);
+      if (item.k == "name") names.add(item.id);
+      for (const key in item) if (key != "s" && key != "e" && key != "ln") walk(item[key]);
+    })(expr);
+    return names;
+  };
+  /** The variable names that statements (and the blocks inside them) give new values to. */
+  const namesAssigned = (stmts) => {
+    const names = new Set();
+    const addTarget = (target) => {
+      if (!target) return;
+      if (typeof target == "string") names.add(target);
+      else if (Array.isArray(target)) target.forEach(addTarget);
+      else if (target.k == "name") names.add(target.id);
+      else if (target.k == "tuple" || target.k == "list") target.a.forEach(addTarget);
+    };
+    (function walk(item) {
+      if (!item || typeof item != "object") return;
+      if (Array.isArray(item)) return item.forEach(walk);
+      if (item.k == "def") return;
+      if (item.k == "assign") item.targets.forEach(addTarget);
+      if (item.k == "aug") addTarget(item.target);
+      if (item.k == "for") addTarget(item.target);
+      for (const key in item) if (key != "s" && key != "e" && key != "ln") walk(item[key]);
+    })(stmts);
+    return names;
+  };
   /** True if an expression opens, reads, writes or closes a file. */
   const isFileOp = (expr) =>
     expr &&
@@ -301,13 +397,33 @@ function codeToCharts(parsed, src) {
               condition,
               step,
               pickValue = null;
+            /* Python works out what a for loop goes over once, before the loop starts. The
+               flowchart checks it every time round, so anything that could change (input, a
+               file being read, a variable the loop body changes) is worked out first, in a
+               block before the loop. */
+            const changedInLoop = namesAssigned(stmt.body),
+              mustWorkOutFirst = (expr) =>
+                hasSideEffects(expr) || [...namesIn(expr)].some((name) => changedInLoop.has(name)),
+              firstBlocks = [];
+            const workOutFirst = (expr, name) => {
+              const assignment = { k: "assign", targets: [{ k: "name", id: name }], value: expr };
+              firstBlocks.push([blockTypeFor(assignment), `${name} = ${sourceOf(expr)}`, name]);
+              return name;
+            };
             if (
               !Array.isArray(target) &&
               isCall(iterable, ["range"]) &&
               iterable.args.length >= 1 &&
-              iterable.args.length <= 3
+              iterable.args.length <= 3 &&
+              !changedInLoop.has(target)
             ) {
-              const rangeArgs = iterable.args.map(sourceOf);
+              const rangeArgs = iterable.args.map((arg, index) =>
+                index > 0 || iterable.args.length == 1
+                  ? mustWorkOutFirst(arg)
+                    ? workOutFirst(arg, target + (index == 2 ? "_step" : "_stop"))
+                    : sourceOf(arg)
+                  : sourceOf(arg),
+              );
               const [startValue, stopValue, stepValue] =
                 rangeArgs.length == 1
                   ? ["0", rangeArgs[0], "1"]
@@ -322,14 +438,33 @@ function codeToCharts(parsed, src) {
                 : `${target} = ${target} + ${stepValue}`;
             } else {
               const indexVar = firstTarget + "_index",
-                iterText = sourceOf(iterable),
-                listText = /^\w+$/.test(iterText) ? `list(${iterText})` : `list(${iterText})`;
+                listText = mustWorkOutFirst(iterable)
+                  ? workOutFirst(
+                      {
+                        k: "call",
+                        f: { k: "name", id: "list" },
+                        args: [iterable],
+                        tx: `list(${sourceOf(iterable)})`,
+                      },
+                      firstTarget + "_items",
+                    )
+                  : `list(${sourceOf(iterable)})`;
               init = `${indexVar} = 0`;
               condition = `${indexVar} < len(${listText})`;
               pickValue = `${targetText} = ${listText}[${indexVar}]`;
               step = `${indexVar} = ${indexVar} + 1`;
             }
             notes.add("Each for loop is drawn as a counting loop, the way flowcharts show them.");
+            for (const [type, text, name] of firstBlocks) {
+              /* Hidden from the trace table in code mode, like the loop's own counter. */
+              const firstBlock = makeBlock(type, text, col, currentRow, stmt.ln, {
+                fr: "h",
+                fv: name,
+              });
+              link(cur, firstBlock);
+              cur = [[firstBlock, "next"]];
+              currentRow++;
+            }
             const initBlock = makeBlock("gP", init, col, currentRow, stmt.ln, {
               fr: pickValue ? "h" : "i",
               fv: pickValue ? firstTarget + "_index" : target,

@@ -647,16 +647,44 @@ function callMethod(target, method, args, kwargs) {
         return /^\s+$/.test(target);
       case "replace":
         return target.split(stringArg()).join(pyStr(args[1]));
-      case "split":
-        return args.length && args[0] !== null
-          ? target.split(stringArg())
-          : target.trim().split(/\s+/).filter(Boolean);
+      case "split": {
+        const limit = args.length > 1 ? numValue(args[1]) : -1;
+        if (args.length && args[0] !== null) {
+          const separator = stringArg(),
+            parts = target.split(separator);
+          return limit < 0 || parts.length <= limit + 1
+            ? parts
+            : [...parts.slice(0, limit), parts.slice(limit).join(separator)];
+        }
+        const words = target.trim().split(/\s+/).filter(Boolean);
+        if (limit < 0 || words.length <= limit + 1) return words;
+        /* With a limit, the last part keeps the rest of the text as it was. */
+        let rest = target.trimStart();
+        const result = [];
+        for (let count = 0; count < limit; count++) {
+          const match = /^(\S+)\s+/.exec(rest);
+          result.push(match[1]);
+          rest = rest.slice(match[0].length);
+        }
+        return [...result, rest.trimEnd()];
+      }
       case "count":
         return target.split(stringArg()).length - 1;
       case "find":
-        return target.indexOf(stringArg());
       case "index": {
-        const position = target.indexOf(stringArg());
+        /* find(text, start, end) and index(text, start, end) look only between start and end. */
+        const length = target.length,
+          clampIndex = (value, fallback) => {
+            if (value === undefined || value === null) return fallback;
+            const index = numValue(value);
+            return index < 0 ? Math.max(0, index + length) : Math.min(index, length);
+          },
+          from = clampIndex(args[1], 0),
+          to = clampIndex(args[2], length),
+          wanted = stringArg(),
+          found = target.slice(0, to).indexOf(wanted, from),
+          position = found >= 0 && found + wanted.length <= to && from <= to ? found : -1;
+        if (method == "find") return position;
         if (position < 0) throw new PyError("ValueError", "substring not found");
         return position;
       }
@@ -792,6 +820,38 @@ function callMethod(target, method, args, kwargs) {
   }
   throw new PyError("AttributeError", `'${typeName(target)}' object has no attribute '${method}'`);
 }
+/**
+ * Python's "general" number format, used by {:.3} and {:g}: the given number of significant
+ * figures, switching to e-notation for very small or large numbers. keepPoint is for {:.3}, which
+ * keeps a ".0" on whole numbers (and uses e-notation if that would need too many figures).
+ */
+function formatGeneral(number, precision, keepPoint) {
+  if (!isFinite(number)) return formatFloat(number);
+  precision = Math.max(1, precision);
+  if (number == 0) return (Object.is(number, -0) ? "-" : "") + (keepPoint ? "0.0" : "0");
+  const stripZeros = (text) => (text.includes(".") ? text.replace(/\.?0+$/, "") : text);
+  const exponent = +number.toExponential(precision - 1).split("e")[1];
+  let useExponent = exponent < -4 || exponent >= precision,
+    text = "";
+  if (!useExponent) {
+    text = stripZeros(toFixedPython(number, precision - 1 - exponent));
+    if (keepPoint && !text.includes(".")) {
+      if (exponent >= precision - 1) useExponent = true;
+      else text += ".0";
+    }
+  }
+  if (useExponent) {
+    let mantissa = toFixedPython(number / 10 ** exponent, precision - 1);
+    if (Math.abs(parseFloat(mantissa)) >= 10)
+      mantissa = number.toExponential(precision - 1).split("e")[0];
+    text =
+      stripZeros(mantissa) +
+      "e" +
+      (exponent < 0 ? "-" : "+") +
+      String(Math.abs(exponent)).padStart(2, "0");
+  }
+  return text;
+}
 /** Formats a value with a format spec, as in f"{x:.2f}" or "{:>5}".format(x). */
 function applyFormatSpec(value, spec) {
   if (!spec) return pyStr(value);
@@ -809,10 +869,12 @@ function applyFormatSpec(value, spec) {
   let text;
   if (
     isNumber(value) &&
-    (type == "f" ||
-      type == "%" ||
-      ((type == "" || type == "g" || type == "n") && precision && value instanceof PyFloat))
-  ) {
+    (type == "g" || type == "n" || (type == "" && precision && value instanceof PyFloat))
+  )
+    text = formatGeneral(numValue(value), precision ? +precision : 6, type == "");
+  else if (typeof value == "string" && precision && (type == "" || type == "s"))
+    text = value.slice(0, +precision);
+  else if (isNumber(value) && (type == "f" || type == "%")) {
     let number = numValue(value);
     if (type == "%") number *= 100;
     text = toFixedPython(number, precision ? +precision : 6);

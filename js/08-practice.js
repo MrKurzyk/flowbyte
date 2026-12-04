@@ -890,6 +890,29 @@ const gapCode = (question, line) => {
   lines[question.gap - 1] = lines[question.gap - 1].match(/^\s*/)[0] + line;
   return lines.join("\n");
 };
+/**
+ * True if a student's output matches the model answer's. It must have the same number of lines,
+ * and each line must contain the expected text as a whole word or number (same capitals), so
+ * "Total: 7" matches 7 and "Grade: A" matches A, but "17", "Grade: B" or an extra line do not.
+ */
+function practiceOutputMatches(actual, want) {
+  const clean = (lines) => lines.map((line) => line.trim()).filter(Boolean),
+    got = clean(actual),
+    expected = clean(want);
+  if (got.length != expected.length) return false;
+  return expected.every((line, index) => {
+    if (got[index] == line) return true;
+    const isNumber = /^-?\d+(\.\d+)?$/.test(line),
+      escaped = line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(
+      "(?<![\\w.])" +
+        (isNumber && line[0] != "-" ? "(?<!-)" : "") +
+        escaped +
+        (isNumber ? (line.includes(".") ? "0*" : "(\\.0+)?") : "") +
+        "(?![\\w]|\\.\\d)",
+    ).test(got[index]);
+  });
+}
 /** Runs a Python program quietly with the given inputs and returns its output lines and trace table. Used to mark practice answers. */
 function runPracticeProgram(src, inputs, mode, givenCharts) {
   const savedEnv = pyEnv,
@@ -1101,7 +1124,7 @@ function runPracticeTests(question, src) {
             : "That gives an error: " + message + (error.ln ? " (line " + error.ln + ")" : ""))
       );
     }
-    if (actual.join("\n").trim() !== want.join("\n").trim())
+    if (!practiceOutputMatches(actual, want))
       return (
         "❌ Not quite. " +
         (testInputs.length
@@ -1177,7 +1200,7 @@ function checkPractice() {
                 : "The flowchart has a problem: " + message),
         );
       }
-      if (actual.join("\n").trim() !== want.join("\n").trim())
+      if (!practiceOutputMatches(actual, want))
         return showPracticeResult(
           false,
           "❌ Not quite. When the user types " +
@@ -1224,7 +1247,7 @@ function checkPractice() {
                   (error.ln ? " (line " + error.ln + ")" : "")),
         );
       }
-      if (actual.join("\n").trim() !== want.join("\n").trim())
+      if (!practiceOutputMatches(actual, want))
         return showPracticeResult(
           false,
           "❌ Not quite. " +
