@@ -652,13 +652,42 @@ function chartToLines(chart, isFunction, indent) {
     const notMatch = /^not\s+\((.*)\)$/.exec(condition);
     return notMatch ? notMatch[1] : `not (${condition})`;
   };
+  /* All the flowchart's Python (without quoted text), to see how each variable is used. */
+  const chartCode = chart.n
+    .map((block) =>
+      block.t == "gD" ? normaliseCondition(block.tx) : normaliseErlWords(block.tx || ""),
+    )
+    .join("\n")
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+  /**
+   * INPUT in a flowchart gives a number when a number is typed. In Python, input() always gives
+   * text, so an INPUT whose variable is used as a number (compared with one, or in a sum)
+   * becomes int(input()), or float(input()) next to a decimal, so the Python works the same.
+   */
+  const inputType = (name) => {
+    const op = "(?:[<>]=?|[=!]=|//|[-+*/%])",
+      number = "(?<![\\w.])(-?\\d+(?:\\.\\d+)?)",
+      after = new RegExp(`\\b${name}\\s*${op}\\s*${number}`, "g"),
+      before = new RegExp(`${number}\\s*${op}\\s*${name}\\b`, "g"),
+      numbers = [...chartCode.matchAll(after), ...chartCode.matchAll(before)].map(
+        (match) => match[1],
+      );
+    if (new RegExp(`\\brange\\([^)]*\\b${name}\\b`).test(chartCode)) numbers.push("1");
+    return !numbers.length ? null : numbers.some((text) => text.includes(".")) ? "float" : "int";
+  };
   /** The Python lines in a block. */
   const blockCode = (block) =>
     (block.tx || "")
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((line) => (block.t == "gIO" ? normaliseIO(line) : normaliseErlWords(line)));
+      .map((line) => {
+        if (block.t != "gIO") return normaliseErlWords(line);
+        const code = normaliseIO(line),
+          inputWord = /^INPUT\s+(\w+)$/i.exec(line) || /^(\w+)\s*=\s*INPUT\b/.exec(line),
+          type = inputWord && inputType(inputWord[1]);
+        return type ? code.replace(/=\s*(input\(.*\))$/, `= ${type}($1)`) : code;
+      });
   const out = [],
     done = new Set();
   /** Writes the Python for blocks one after another until it reaches a block in "stop". */

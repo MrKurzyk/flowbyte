@@ -9,7 +9,7 @@ const typeName = (value) =>
       ? "NoneType"
       : typeof value == "boolean"
         ? "bool"
-        : typeof value == "number"
+        : typeof value == "number" || typeof value == "bigint"
           ? "int"
           : value instanceof PyFloat
             ? "float"
@@ -24,11 +24,23 @@ const typeName = (value) =>
                   : value && value.fnRef
                     ? "function"
                     : "object";
-/** True for Python numbers (int, float or bool). */
+/** True for Python numbers (int, float or bool). Very big ints are JavaScript BigInts. */
 const isNumber = (value) =>
-    typeof value == "number" || typeof value == "boolean" || value instanceof PyFloat,
+    typeof value == "number" ||
+    typeof value == "boolean" ||
+    typeof value == "bigint" ||
+    value instanceof PyFloat,
   /** The JavaScript number inside a Python number. */
-  numValue = (value) => (value instanceof PyFloat ? value.v : +value),
+  numValue = (value) =>
+    value instanceof PyFloat ? value.v : typeof value == "bigint" ? Number(value) : +value,
+  /** An int as a BigInt, for exact sums with very big numbers. */
+  toBig = (value) => (typeof value == "bigint" ? value : BigInt(+value)),
+  /**
+   * Python ints have no size limit, but JavaScript numbers are only exact up to 2**53. So an int
+   * is a plain number while it is that small, and a BigInt when it is bigger.
+   */
+  normaliseInt = (big) =>
+    big >= -9007199254740991n && big <= 9007199254740991n ? Number(big) : big,
   /** Makes a Python number: a float (PyFloat) or a plain int. */
   makeNumber = (number, isFloat) => (isFloat ? new PyFloat(number) : number);
 /** Formats a float the way Python prints it (e.g. 2.0, 0.1, 1e-05). */
@@ -97,11 +109,21 @@ function pyStr(value) {
 }
 /** The text Python's repr() gives (strings get quotes). */
 function pyRepr(value) {
-  return typeof value == "string"
-    ? value.includes("'") && !value.includes('"')
-      ? '"' + value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n") + '"'
-      : "'" + value.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'"
-    : pyStr(value);
+  if (typeof value != "string") return pyStr(value);
+  /* Backslashes, new lines, tabs and other control characters are shown as escapes, as Python does. */
+  const escape = (text) =>
+    text
+      .replace(/\\/g, "\\\\")
+      .replace(/\n/g, "\\n")
+      .replace(/\t/g, "\\t")
+      .replace(/\r/g, "\\r")
+      .replace(
+        /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,
+        (char) => "\\x" + char.charCodeAt(0).toString(16).padStart(2, "0"),
+      );
+  return value.includes("'") && !value.includes('"')
+    ? '"' + escape(value) + '"'
+    : "'" + escape(value).replace(/'/g, "\\'") + "'";
 }
 /** Whether a value counts as True in an if or while. */
 const truthy = (value) =>
@@ -116,7 +138,12 @@ const truthy = (value) =>
           : !!value;
 /** Python == between two values. */
 function pyEquals(left, right) {
-  if (isNumber(left) && isNumber(right)) return numValue(left) == numValue(right);
+  if (isNumber(left) && isNumber(right))
+    /* == between a BigInt and a number is exact in JavaScript. */
+    return (
+      (typeof left == "bigint" ? left : numValue(left)) ==
+      (typeof right == "bigint" ? right : numValue(right))
+    );
   if (Array.isArray(left) && Array.isArray(right))
     return (
       !!left.tup == !!right.tup &&
@@ -155,19 +182,64 @@ function toSeq(value) {
   if (value instanceof PyDict) return value.keys();
   throw new PyError("TypeError", `'${typeName(value)}' object is not iterable`);
 }
+/** Arithmetic on two ints when one is too big to be exact as a JavaScript number. */
+function bigArithmetic(operator, left, right) {
+  const leftBig = toBig(left),
+    rightBig = toBig(right);
+  switch (operator) {
+    case "+":
+      return normaliseInt(leftBig + rightBig);
+    case "-":
+      return normaliseInt(leftBig - rightBig);
+    case "*":
+      return normaliseInt(leftBig * rightBig);
+    case "/":
+      if (rightBig == 0n) throw new PyError("ZeroDivisionError", "division by zero");
+      return new PyFloat(Number(leftBig) / Number(rightBig));
+    case "//": {
+      if (rightBig == 0n) throw new PyError("ZeroDivisionError", "integer division by zero");
+      let quotient = leftBig / rightBig;
+      /* BigInt division rounds towards 0; Python's // rounds down. */
+      if (leftBig % rightBig != 0n && leftBig < 0n != rightBig < 0n) quotient -= 1n;
+      return normaliseInt(quotient);
+    }
+    case "%": {
+      if (rightBig == 0n) throw new PyError("ZeroDivisionError", "modulo by zero");
+      let remainder = leftBig % rightBig;
+      if (remainder != 0n && remainder < 0n != rightBig < 0n) remainder += rightBig;
+      return normaliseInt(remainder);
+    }
+    case "**": {
+      if (rightBig < 0n) return new PyFloat(Number(leftBig) ** Number(rightBig));
+      const size = Math.abs(Number(leftBig));
+      if (size > 1 && Number(rightBig) * Math.log2(size) > 100000)
+        throw new PyError("OverflowError", "that number is too big to work out here");
+      return normaliseInt(leftBig ** rightBig);
+    }
+  }
+}
 /** Python arithmetic and joining: + - * / // % ** between two values, with Python's type rules and errors. */
 function arithmetic(operator, left, right) {
   if (isNumber(left) && isNumber(right)) {
     const isFloat = left instanceof PyFloat || right instanceof PyFloat,
       leftNum = numValue(left),
       rightNum = numValue(right);
+    if (!isFloat && (typeof left == "bigint" || typeof right == "bigint"))
+      return bigArithmetic(operator, left, right);
+    /** An int answer, worked out again exactly if it is too big for a JavaScript number. */
+    const intOrBig = (result) =>
+      isFloat
+        ? new PyFloat(result)
+        : Number.isSafeInteger(result) || !isFinite(result)
+          ? result
+          : bigArithmetic(operator, left, right);
     switch (operator) {
       case "+":
-        return makeNumber(leftNum + rightNum, isFloat);
+        return intOrBig(leftNum + rightNum);
       case "-":
-        return makeNumber(leftNum - rightNum, isFloat);
+        return intOrBig(leftNum - rightNum);
       case "*":
-        return makeNumber(leftNum * rightNum, isFloat);
+        return intOrBig(leftNum * rightNum);
       case "/":
         if (rightNum == 0) throw new PyError("ZeroDivisionError", "division by zero");
         return new PyFloat(leftNum / rightNum);
@@ -178,7 +250,7 @@ function arithmetic(operator, left, right) {
         if (rightNum == 0) throw new PyError("ZeroDivisionError", "modulo by zero");
         return makeNumber(leftNum - rightNum * Math.floor(leftNum / rightNum), isFloat);
       case "**":
-        return makeNumber(leftNum ** rightNum, isFloat || rightNum < 0);
+        return rightNum < 0 ? new PyFloat(leftNum ** rightNum) : intOrBig(leftNum ** rightNum);
     }
   }
   if (operator == "+" && typeof left == "string" && typeof right == "string") return left + right;
@@ -239,8 +311,8 @@ function pyCompare(operator, left, right) {
   }
   let leftKey, rightKey;
   if (isNumber(left) && isNumber(right)) {
-    leftKey = numValue(left);
-    rightKey = numValue(right);
+    leftKey = typeof left == "bigint" ? left : numValue(left);
+    rightKey = typeof right == "bigint" ? right : numValue(right);
   } else if (typeof left == "string" && typeof right == "string") {
     leftKey = left;
     rightKey = right;
@@ -271,11 +343,13 @@ function pyIndex(container, index) {
     throw new PyError("TypeError", `'${typeName(container)}' object is not subscriptable`);
   if (typeof index != "number" && typeof index != "boolean")
     throw new PyError("TypeError", `${typeText} indices must be integers, not ${typeName(index)}`);
+  /* A string is indexed by characters, so an emoji is one character, as in Python. */
+  const items = typeof container == "string" ? [...container] : container;
   let position = +index;
-  if (position < 0) position += container.length;
-  if (position < 0 || position >= container.length)
+  if (position < 0) position += items.length;
+  if (position < 0 || position >= items.length)
     throw new PyError("IndexError", `${typeText} index out of range`);
-  return container[position];
+  return items[position];
 }
 /** Raises a TypeError if a function was given something that is not a number. */
 const needNumber = (fnName, value) => {
@@ -360,7 +434,7 @@ const BUILTINS = {
   /** Used by INPUT in a flowchart: a typed whole number or decimal becomes a number, anything else stays text. */
   _input_value(text) {
     const tidy = String(text).trim();
-    if (/^[-+]?\d+$/.test(tidy)) return parseInt(tidy, 10);
+    if (/^[-+]?\d+$/.test(tidy)) return normaliseInt(BigInt(tidy));
     if (/^[-+]?\d*\.\d+$/.test(tidy)) return makeNumber(parseFloat(tidy), true);
     return text;
   },
@@ -370,9 +444,15 @@ const BUILTINS = {
       const text = value.trim().replace(/_/g, "");
       if (!/^[-+]?\d+$/.test(text))
         throw new PyError("ValueError", `invalid literal for int() with base 10: ${pyRepr(value)}`);
-      return parseInt(text, 10);
+      return normaliseInt(BigInt(text));
     }
-    if (isNumber(value)) return Math.trunc(numValue(value));
+    if (typeof value == "bigint") return value;
+    if (isNumber(value)) {
+      const whole = Math.trunc(numValue(value));
+      if (!isFinite(whole))
+        throw new PyError("OverflowError", "cannot convert float infinity to integer");
+      return Number.isSafeInteger(whole) ? whole : normaliseInt(BigInt(whole));
+    }
     throw new PyError("TypeError", `int() can't convert a ${typeName(value)}`);
   },
   float(value) {
@@ -395,16 +475,19 @@ const BUILTINS = {
     return value === undefined ? false : truthy(value);
   },
   len(value) {
-    if (typeof value == "string" || Array.isArray(value)) return value.length;
+    if (typeof value == "string") return [...value].length;
+    if (Array.isArray(value)) return value.length;
     if (value instanceof PyDict) return value.size;
     throw new PyError("TypeError", `object of type '${typeName(value)}' has no len()`);
   },
   abs(value) {
     needNumber("abs", value);
+    if (typeof value == "bigint") return value < 0n ? -value : value;
     return makeNumber(Math.abs(numValue(value)), value instanceof PyFloat);
   },
   round(value, digits) {
     needNumber("round", value);
+    if (typeof value == "bigint") return value;
     const number = numValue(value);
     if (digits === undefined || digits === null) {
       const rounded = Math.round(number);
@@ -525,6 +608,9 @@ const BUILTINS = {
   },
   repr(value) {
     return pyRepr(value);
+  },
+  format(value, spec) {
+    return applyFormatSpec(value, spec === undefined ? "" : pyStr(spec));
   },
 };
 /** The functions from Python's random module. */
@@ -885,7 +971,9 @@ function applyFormatSpec(value, spec) {
       .toExponential(precision ? +precision : 6)
       .replace(/e([+-])(\d)$/, "e$10$2");
     if (type == "E") text = text.toUpperCase();
-  } else if (isNumber(value) && type == "d") text = String(Math.trunc(numValue(value)));
+  } else if (typeof value == "bigint" && (type == "d" || type == "n" || type == ""))
+    text = value.toString();
+  else if (isNumber(value) && type == "d") text = String(Math.trunc(numValue(value)));
   else text = pyStr(value);
   if (commas && isNumber(value)) {
     const [wholePart, decimals] = text.split(".");

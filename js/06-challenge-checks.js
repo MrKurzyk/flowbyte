@@ -286,7 +286,9 @@ const MAIN_CHECKS = {
         return needAll(
           [run.rises("Lamp", 0, 12) >= 4, "The lamp should keep flashing on and off."],
           [
-            periods.length && periods.every((value) => value > 0.7 && value < 1.6),
+            /* Each block takes 0.26 s to run as well, so allow for a couple of extra blocks (a
+               1 s wait gives about 1.5 s; a 2 s wait, about 2.5 s, is still too long). */
+            periods.length && periods.every((value) => value > 0.7 && value < 2.2),
             "Each flash should last about 1 second.",
           ],
           [!run.ended, "The flashing should go on forever, with no End block."],

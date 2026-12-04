@@ -259,7 +259,10 @@ function pythonToErl(src) {
           stmt.targets[0].a.length == value.a.length
         ) {
           const targets = stmt.targets[0].a,
-            used = JSON.stringify(value);
+            /* (BigInt number literals are written as text, as JSON can't hold them.) */
+            used = JSON.stringify(value, (key, item) =>
+              typeof item == "bigint" ? String(item) : item,
+            );
           if (
             targets.some(
               (target) => target.k == "name" && used.includes('"id":"' + target.id + '"'),

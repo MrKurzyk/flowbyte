@@ -78,7 +78,38 @@ function getVar(frame, name) {
     (pyEnv.charts[name] && name != "Main")
   )
     return { fnRef: name };
-  throw new PyError("NameError", `name '${name}' is not defined`);
+  throw new PyError("NameError", `name '${name}' is not defined` + didYouMean(frame, name));
+}
+/**
+ * Like Python 3.10 and later, suggests a name that is defined and looks almost the same
+ * (different capitals, or one letter different), e.g. ". Did you mean: 'total'?".
+ */
+function didYouMean(frame, name) {
+  const known = new Set([
+    ...Object.keys((frame && frame.vars) || {}),
+    ...Object.keys(pyEnv.G || {}),
+    ...Object.keys(pyEnv.charts || {}).filter((chartName) => chartName != "Main"),
+    ...Object.keys(BUILTINS).filter((builtin) => builtin[0] != "_"),
+    "print",
+    "input",
+    "sorted",
+  ]);
+  /** True if two names differ by one letter added, removed or changed. */
+  const oneLetterApart = (first, second) => {
+    if (Math.abs(first.length - second.length) > 1) return false;
+    let start = 0;
+    while (start < first.length && first[start] == second[start]) start++;
+    return (
+      first.slice(start + 1) == second.slice(start + 1) ||
+      first.slice(start + 1) == second.slice(start) ||
+      first.slice(start) == second.slice(start + 1)
+    );
+  };
+  const match =
+    [...known].find((candidate) => candidate.toLowerCase() == name.toLowerCase()) ||
+    (name.length >= 3 &&
+      [...known].find((candidate) => candidate.length >= 3 && oneLetterApart(candidate, name)));
+  return match && match != name ? `. Did you mean: '${match}'?` : "";
 }
 /** Sets a variable in the current frame (or globally) and adds it to the trace table. */
 function setVar(frame, name, value) {
@@ -142,7 +173,9 @@ function* evalExpression(expr, frame) {
       if (typeof sliced != "string" && !Array.isArray(sliced))
         throw new PyError("TypeError", `'${typeName(sliced)}' object is not subscriptable`);
       if (step == 0) throw new PyError("ValueError", "slice step cannot be zero");
-      const length = sliced.length,
+      /* Count a string by characters, so an emoji is one character, as in Python. */
+      const items = typeof sliced == "string" ? [...sliced] : sliced,
+        length = items.length,
         indexes = [];
       if (step > 0) {
         const first =
@@ -161,7 +194,7 @@ function* evalExpression(expr, frame) {
                 : Math.min(length - 1, stop);
         for (let backPos = fromIndex; backPos > toIndex; backPos += step) indexes.push(backPos);
       }
-      const picked = indexes.map((index) => sliced[index]);
+      const picked = indexes.map((index) => items[index]);
       return typeof sliced == "string" ? picked.join("") : sliced.tup ? makeTuple(picked) : picked;
     }
     case "un": {
@@ -172,6 +205,7 @@ function* evalExpression(expr, frame) {
           "TypeError",
           `bad operand type for unary ${expr.op}: '${typeName(operand)}'`,
         );
+      if (expr.op == "-" && typeof operand == "bigint") return normaliseInt(-operand);
       return expr.op == "-" ? makeNumber(-numValue(operand), operand instanceof PyFloat) : operand;
     }
     case "bin": {
@@ -340,7 +374,7 @@ function* evalCall(expr, frame) {
   if (fnName == "round" && kwargs.ndigits !== undefined) args[1] = kwargs.ndigits;
   if (fnName == "open" && kwargs.mode !== undefined) args[1] = kwargs.mode;
   if (BUILTINS[fnName]) return BUILTINS[fnName](...args);
-  throw new PyError("NameError", `name '${fnName}' is not defined`);
+  throw new PyError("NameError", `name '${fnName}' is not defined` + didYouMean(frame, fnName));
 }
 /** Stores a value in an assignment target: a variable, several variables (unpacking) or a list or dictionary item. */
 function* assignTarget(target, value, frame) {
@@ -492,13 +526,18 @@ const normaliseIO = (line, forRunning) => {
   /* When a flowchart runs, INPUT gives a number if a number is typed, as in exam flowcharts. */
   if ((match = /^INPUT\s+(\w+)$/i.exec(line)))
     return forRunning ? `${match[1]} = _input_value(input())` : `${match[1]} = input()`;
+  /* name = INPUT, or name = INPUT("prompt"), with INPUT in capitals as in exam flowcharts. */
+  if ((match = /^(\w+)\s*=\s*INPUT\s*(?:\((.*)\))?$/.exec(line))) {
+    const asking = `input(${match[2] || ""})`;
+    return forRunning ? `${match[1]} = _input_value(${asking})` : `${match[1]} = ${asking}`;
+  }
   if (!/^print\s*\(/.test(line) && (match = /^(?:OUTPUT|PRINT)\s+(.+)$/i.exec(line)))
     return `print(${match[1]})`;
   return line;
 };
 /**
  * Turns OCR Exam Reference Language words in a block into Python, outside any quoted text:
- * MOD → %, DIV → //, AND / OR / NOT → and / or / not, <> → !=.
+ * MOD → %, DIV → //, AND / OR / NOT → and / or / not, <> → !=, and ≥ ≤ ≠ × ÷ into Python.
  */
 function normaliseErlWords(text) {
   return String(text || "")
@@ -512,7 +551,13 @@ function normaliseErlWords(text) {
             .replace(/\bAND\b/g, "and")
             .replace(/\bOR\b/g, "or")
             .replace(/\bNOT\b/g, "not")
-            .replace(/<>/g, "!="),
+            .replace(/<>/g, "!=")
+            /* Maths symbols students may type or paste in. */
+            .replace(/≥/g, ">=")
+            .replace(/≤/g, "<=")
+            .replace(/≠/g, "!=")
+            .replace(/×/g, "*")
+            .replace(/÷/g, "/"),
     )
     .join("");
 }
@@ -521,6 +566,8 @@ const normaliseCondition = (text) => {
   text = normaliseErlWords(text || "")
     .trim()
     .replace(/\?\s*$/, "")
+    /* "Is age >= 18?" is a common way to word a decision. */
+    .replace(/^is\s+(?=\S)/i, "")
     .trim();
   let result = "",
     depth = 0,

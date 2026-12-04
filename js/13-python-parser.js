@@ -241,7 +241,14 @@ function tokenizePython(src) {
       )[0];
       push(
         "num",
-        { v: +numText.replace(/_/g, ""), f: /[.eE]/.test(numText) },
+        {
+          /* A whole number too big to be exact as a JavaScript number becomes a BigInt. */
+          v:
+            !/[.eE]/.test(numText) && !Number.isSafeInteger(+numText.replace(/_/g, ""))
+              ? BigInt(numText.replace(/_/g, ""))
+              : +numText.replace(/_/g, ""),
+          f: /[.eE]/.test(numText),
+        },
         pos,
         pos + numText.length,
       );
@@ -327,8 +334,23 @@ function parsePython(src, mode, lineOffset) {
   };
   /** Checks the current token is what is expected, then moves past it. Otherwise a SyntaxError. */
   const expect = (type, value, message) => {
-    if (!isToken(type, value))
+    if (!isToken(type, value)) {
+      if (value == ")" || value == "]") {
+        /* Point at the bracket that was opened and never closed, not at the line after it. */
+        let depth = 0;
+        for (let index = pos - 1; index >= 0; index--) {
+          const token = tokens[index];
+          if (token.t != "op") continue;
+          if (")]}".includes(token.v)) depth++;
+          else if ("([{".includes(token.v) && depth-- == 0) {
+            if (isToken("NL") || isToken("EOF") || tokens[pos].ln > token.ln)
+              syntaxError(`this '${token.v}' is never closed - add a '${value}'`, token);
+            break;
+          }
+        }
+      }
       syntaxError(message || (value ? `expected '${value}' here` : "something is missing here"));
+    }
     return next();
   };
   /** Records where a parsed node starts and ends in the source, and its line number. */
@@ -356,6 +378,13 @@ function parsePython(src, mode, lineOffset) {
   }
   /** Parses an indented block after a colon (or a single statement on the same line). */
   function parseBlock() {
+    /* Common slips in a condition: = instead of ==, and => or =< instead of >= or <=. */
+    if (isOperator("=")) {
+      const after = tokens[pos + 1];
+      if (after && after.t == "op" && (after.v == ">" || after.v == "<"))
+        syntaxError(`write ${after.v}= here, not =${after.v}`);
+      syntaxError("use == to compare two values (a single = stores a value in a variable)");
+    }
     expect("op", ":", "expected ':' at the end of this line");
     if (!isToken("NL")) return parseSimpleLine();
     next();
