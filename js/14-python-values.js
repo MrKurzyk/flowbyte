@@ -128,6 +128,16 @@ function pyEquals(left, right) {
       left.size == right.size &&
       left.items().every(([key, item]) => right.has(key) && pyEquals(item, right.get(key)))
     );
+  /* Built-in functions and types are compared by name, so type(5) == int is True. */
+  if ((left && left.fnRef) || (right && right.fnRef)) {
+    const refName = (value) =>
+      value && value.fnRef
+        ? value.fnRef
+        : typeof value == "string" && /^<class '\w+'>$/.test(value)
+          ? value.slice(8, -2)
+          : null;
+    return refName(left) !== null && refName(left) === refName(right);
+  }
   return left === right;
 }
 /** A string or list repeated a number of times (Python's *). */
@@ -450,7 +460,26 @@ const BUILTINS = {
     return items.reduce((largest, item) => (pyCompare(">", item, largest) ? item : largest));
   },
   sum(items, start) {
-    return toSeq(items).reduce((total, item) => arithmetic("+", total, item), start ?? 0);
+    const values = toSeq(items);
+    /* Like Python 3.12 and later, decimals are added with a running correction, so
+       sum([0.1] * 10) gives 1.0 rather than 0.9999999999999999. */
+    if (
+      values.some((item) => item instanceof PyFloat) &&
+      values.every(isNumber) &&
+      (start === undefined || isNumber(start))
+    ) {
+      let total = 0,
+        correction = 0;
+      for (const item of [start ?? 0, ...values]) {
+        const value = numValue(item),
+          next = total + value;
+        correction +=
+          Math.abs(total) >= Math.abs(value) ? total - next + value : value - next + total;
+        total = next;
+      }
+      return new PyFloat(total + correction);
+    }
+    return values.reduce((total, item) => arithmetic("+", total, item), start ?? 0);
   },
   list(value) {
     return value === undefined ? [] : toSeq(value).slice();
@@ -493,6 +522,9 @@ const BUILTINS = {
   },
   type(value) {
     return `<class '${typeName(value)}'>`;
+  },
+  repr(value) {
+    return pyRepr(value);
   },
 };
 /** The functions from Python's random module. */

@@ -193,7 +193,7 @@ function migrateOldNames(saved) {
   );
 }
 /** Opens a flowchart from a save link (or a teacher task link). Returns true if it worked. */
-function loadFromLink(hash, fromAddressBar) {
+function loadFromLink(hash, fromAddressBar, onFail) {
   if (hash[0] == "z" && !decompressedLinks[hash]) {
     if (!window.DecompressionStream) {
       setStatus("This browser is too old to open that link.");
@@ -206,9 +206,12 @@ function loadFromLink(hash, fromAddressBar) {
           document.body.classList.remove("home");
           resetHistory();
           setStatus(data && data.task ? $("#st").textContent : "Flowchart opened.");
-        }
+        } else if (onFail) onFail();
       })
-      .catch(() => setStatus("That link couldn’t be opened."));
+      .catch(() => {
+        setStatus("That link couldn’t be opened.");
+        if (onFail) onFail();
+      });
     return true;
   }
   try {

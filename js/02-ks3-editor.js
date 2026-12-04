@@ -643,24 +643,25 @@ setInterval(() => {
   }
 }, 250);
 /* Load example button (test build only): loads a working example flowchart for the mimic. */
-if ($("#ex")) $("#ex").onclick = () => {
-  if (isGcse) {
-    loadGcseExample();
-    return;
-  }
-  stopRun();
-  liveOutputs = {};
-  paintMimic();
-  const example = buildExample(flow.m, true);
-  flow.n = example.n;
-  flow.e = example.e;
-  selectedId = null;
-  selectedIds = new Set();
-  pendingArrow = null;
-  draw();
-  showInspector();
-  setStatus("Example loaded. Press Run to try it.");
-};
+if ($("#ex"))
+  $("#ex").onclick = () => {
+    if (isGcse) {
+      loadGcseExample();
+      return;
+    }
+    stopRun();
+    liveOutputs = {};
+    paintMimic();
+    const example = buildExample(flow.m, true);
+    flow.n = example.n;
+    flow.e = example.e;
+    selectedId = null;
+    selectedIds = new Set();
+    pendingArrow = null;
+    draw();
+    showInspector();
+    setStatus("Example loaded. Press Run to try it.");
+  };
 /** The names of all charts. */
 const chartNames = () => chartList().map((chart) => chart.name),
   /** The chart with the given name, as { n, e, st }. */

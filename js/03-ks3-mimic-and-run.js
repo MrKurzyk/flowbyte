@@ -106,8 +106,6 @@ function inputBlocked(name) {
   if (reason) setStatus(reason);
   return !!reason;
 }
-/** Kept empty on purpose: the app never makes sound, the foghorn is shown visually. */
-function soundHorn() {}
 /* "Show labels" tick box under the mimic. */
 $("#lbl").onchange = (event) => {
   showLabels = event.target.checked;
@@ -248,7 +246,6 @@ const safeNumber = (value, fallback) =>
 function paintMimic() {
   /* Moving parts (barriers, doors) animate faster when the run speed is turned up, so they keep up with the flowchart. */
   $("#mimic").style.setProperty("--anim", ks3Run ? 1 / runSpeed() : 1);
-  soundHorn();
   const analogNames = new Set(flow.mm.inps.filter((input) => input.an).map((input) => input.k));
   document
     .querySelectorAll("#mimic [data-o]")

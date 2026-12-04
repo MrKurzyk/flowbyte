@@ -156,7 +156,8 @@ resetFlowchart();
   const startHash = location.hash.slice(1);
   let opened = false;
   if (startHash.length > 20) {
-    opened = loadFromLink(startHash);
+    /* A compressed link opens a moment later; if it turns out to be broken, go to the home screen. */
+    opened = loadFromLink(startHash, false, goHome);
     if (opened) resetHistory();
   }
   if (!opened) goHome();

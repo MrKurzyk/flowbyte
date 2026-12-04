@@ -6,6 +6,8 @@ function pythonToErl(src) {
   const ast = parsePython(src),
     out = [],
     arrays = new Set(),
+    /** Arrays made from a list of equal-length lists: ERL writes these as grid[row, column]. */
+    arrays2d = new Set(),
     fileVars = new Set(),
     PRECEDENCE = {
       or: 1,
@@ -108,6 +110,8 @@ function pythonToErl(src) {
       case "tuple":
         return expr.a.map(emitExpr).join(", ");
       case "index":
+        if (expr.o.k == "index" && expr.o.o.k == "name" && arrays2d.has(expr.o.o.id))
+          return expr.o.o.id + "[" + emitExpr(expr.o.i) + ", " + emitExpr(expr.i) + "]";
         return emitExpr(expr.o) + "[" + emitExpr(expr.i) + "]";
       case "slice":
         if (!expr.st) {
@@ -240,7 +244,12 @@ function pythonToErl(src) {
         stmt.targets.forEach((target) => {
           if (target.k == "name" && value.k == "list" && !arrays.has(target.id)) {
             arrays.add(target.id);
-            emitLine(indent, "array " + target.id + "[" + value.a.length + "]");
+            const rows = value.a,
+              columns = rows.length && rows[0].k == "list" ? rows[0].a.length : 0;
+            if (columns && rows.every((row) => row.k == "list" && row.a.length == columns)) {
+              arrays2d.add(target.id);
+              emitLine(indent, "array " + target.id + "[" + rows.length + ", " + columns + "]");
+            } else emitLine(indent, "array " + target.id + "[" + rows.length + "]");
           }
         });
         if (

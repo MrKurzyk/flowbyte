@@ -1962,7 +1962,8 @@ body.gcse #tsk {
 }
 @media (max-width: 860px) {
   main {
-    grid-template-columns: 1fr;
+    /* minmax(0, …) so a long line of Python scrolls inside its box instead of widening the page. */
+    grid-template-columns: minmax(0, 1fr);
     overflow: auto;
   }
   #cv {
@@ -3401,6 +3402,14 @@ html.bigtext .tools svg {
 html.bigtext #chbox,
 html.bigtext #chbox *:not(svg):not(svg *) {
   font-size: 38px !important;
+}
+/* At this size a button can be wider than a phone screen, so let its words wrap rather than
+   stretching the challenge card past the edge of the panel. */
+html.bigtext .chf button {
+  white-space: normal;
+}
+html.bigtext .chcard {
+  min-width: 0;
 }
 html.bigtext #chbox .chc {
   width: auto;
